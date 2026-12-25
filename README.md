@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: early development.** This repository currently documents the design and intended experiments. It does **not** yet demonstrate a working Sarvam integration or validated improvements in safety.
+> **Status: Day 1 scaffold and deterministic tests implemented.** This repository includes the initial `src/meisol/` package, smoke-test scripts, and unit tests for deterministic semantic contracts. Live Sarvam API verification is **pending local API key configuration and a consented test recording**; no live API results or safety claims are reported yet.
 
 ## The problem
 
@@ -54,17 +54,46 @@ We will report critical-field errors, unsafe simulated actions, false blocks, cl
 
 ## Development
 
-Python 3.11+ is recommended. Integration dependencies and setup commands will be documented alongside the first implemented smoke test.
-
-Never commit your Sarvam Indus API key. Configure it locally as an environment variable or in a local `.env` file (which is ignored by Git).
+Python 3.11+ is required.
 
 ```bash
-# Example of local environment configuration only.
-# Replace the placeholder locally; do not paste a real key into issues, PRs or logs.
-SARVAM_API_KEY=your_local_key_here
+python -m pip install -e ".[dev]"
+```
+
+Run the deterministic unit tests:
+
+```bash
+python -m pytest -v
+```
+
+### Local credential configuration
+
+Never commit your Sarvam API key, private preview model identifiers, private documentation URLs, or personal recordings. Copy `.env.example` to `.env` (ignored by Git) and populate values locally:
+
+```bash
+cp .env.example .env
+# Edit .env locally to set SARVAM_API_KEY (and any private preview TTS settings).
 ```
 
 The server-side API key must not be embedded in browser JavaScript or exposed by a public demo endpoint. Do not publish private user audio, personal information, request headers, unreleased model identifiers, or confidential beta documentation.
+
+### Smoke tests (requires local credentials)
+
+1. **Saaras speech-to-text (`saaras:v4` via `sarvamai` SDK):**
+
+```bash
+python scripts/smoke_saaras.py \
+  --audio recordings/private/sample.wav \
+  --expected-text "Don't cancel order B17."
+```
+
+2. **Sarvam's latest TTS model (private beta validation only):**
+
+All private identifiers and endpoints are read strictly from ignored local environment variables (`SARVAM_PREVIEW_TTS_MODEL`, etc.). Generated audio is written to `reports/private/` (ignored by Git).
+
+```bash
+python scripts/smoke_preview_tts.py --text "Please confirm before I cancel order B17."
+```
 
 ## Evaluation integrity
 
@@ -77,9 +106,11 @@ The server-side API key must not be embedded in browser JavaScript or exposed by
 ## Project status
 
 - [x] Public repository and project scope
-- [ ] Verified live Saaras API call
-- [ ] Initial semantic-contract tests
-- [ ] Structured intent integration
+- [x] Minimal Python package (`src/meisol/`) and deterministic semantic-contract tests
+- [x] Saaras (`saaras:v4`) and private preview-TTS smoke-test scripts implemented
+- [ ] Verified live Saaras API call (pending local `SARVAM_API_KEY` and consented audio)
+- [ ] Verified private access to Sarvam's latest TTS model (pending local configuration)
+- [ ] Structured intent integration (planned with `sarvam-105b`)
 - [ ] Spoken confirmation
 - [ ] Human-recorded evaluation cases
 - [ ] Inspector and deployed demonstration
