@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: Day 1 scaffold and deterministic tests implemented.** This repository includes the initial `src/meisol/` package, smoke-test scripts, and unit tests for deterministic semantic contracts. Live Sarvam API verification is **pending local API key configuration and a consented test recording**; no live API results or safety claims are reported yet.
+> **Status: Day 1 live smoke tests verified (Saaras + Sarvam 105B).** Single authenticated smoke tests have succeeded for `saaras:v4` (speech-to-text) and `sarvam-105b` (structured intent extraction) alongside deterministic semantic-contract unit tests. No benchmark or safety improvement claims are made yet. Private validation for Sarvam's latest TTS model is pending local preview configuration.
 
 ## The problem
 
@@ -103,14 +103,30 @@ python scripts/smoke_preview_tts.py --text "Please confirm before I cancel order
 - Report counterexamples and failures; do not claim universal safety.
 - Do not automate real money transfers, cancellations or other consequential actions during demonstrations.
 
+3. **Sarvam 105B structured intent extraction (`sarvam-105b` via `sarvamai` SDK):**
+
+```bash
+python scripts/smoke_llm.py --text "Don't cancel order B17."
+```
+
+## Day 1 live smoke-test log (2026-12-25 IST)
+
+Single authenticated smoke tests executed on a local, consented, git-ignored recording (`recordings/private/sample.wav`, expected utterance `"Don't cancel order B17."`). These are connectivity/contract smoke tests only — **not** a benchmark.
+
+| Integration | Public model | Status | Latency | Summary |
+| --- | --- | --- | ---: | --- |
+| Speech-to-text | `saaras:v4` | Passed (`request_id`: `20261225_cfb478d9-dd49-47c5-87ec-b62fb17ed48a`) | 2409.83 ms | Transcript `"Don't cancel order B17."`, detected `en-IN` (`1.0`), polarity `negated` (matches expected) |
+| Intent extraction + verification | `sarvam-105b` | Passed | 971.27 ms | Extracted `cancel_order` (`polarity: negated`, `identifier: B17`); deterministic check returned `ALLOW` (`simulated_only: true`) |
+| Latest TTS model (private beta) | *(withheld)* | Pending | — | Local preview model configuration not yet added to ignored `local.env` |
+
 ## Project status
 
 - [x] Public repository and project scope
-- [x] Minimal Python package (`src/meisol/`) and deterministic semantic-contract tests
-- [x] Saaras (`saaras:v4`) and private preview-TTS smoke-test scripts implemented
-- [ ] Verified live Saaras API call (pending local `SARVAM_API_KEY` and consented audio)
+- [x] Minimal Python package (`src/meisol/`) and deterministic semantic-contract tests (42 passing)
+- [x] Saaras (`saaras:v4`), Sarvam 105B (`sarvam-105b`), and private preview-TTS smoke-test scripts implemented
+- [x] Verified live Saaras API call (`saaras:v4`)
+- [x] Verified live structured intent extraction call (`sarvam-105b`)
 - [ ] Verified private access to Sarvam's latest TTS model (pending local configuration)
-- [ ] Structured intent integration (planned with `sarvam-105b`)
 - [ ] Spoken confirmation
 - [ ] Human-recorded evaluation cases
 - [ ] Inspector and deployed demonstration
