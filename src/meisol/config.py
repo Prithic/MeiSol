@@ -22,10 +22,17 @@ ALLOWED_STT_MODES = frozenset(
 
 
 def load_local_env(dotenv_path: Path | None = None) -> None:
-    """Load an optional local `.env` file without overriding existing env vars."""
-    path = dotenv_path or (Path.cwd() / ".env")
-    if path.is_file():
-        load_dotenv(dotenv_path=path, override=False)
+    """Load an optional local env file (`.env` or `local.env`) without overriding existing env vars."""
+    if dotenv_path is not None:
+        if dotenv_path.is_file():
+            load_dotenv(dotenv_path=dotenv_path, override=False)
+        fallback = dotenv_path.parent / "local.env"
+        if not os.environ.get("SARVAM_API_KEY", "").strip() and fallback.is_file():
+            load_dotenv(dotenv_path=fallback, override=False)
+        return
+    for candidate in (Path.cwd() / ".env", Path.cwd() / "local.env"):
+        if candidate.is_file():
+            load_dotenv(dotenv_path=candidate, override=False)
 
 
 def _parse_timeout(raw: str | None) -> float:
