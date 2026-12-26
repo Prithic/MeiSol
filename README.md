@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: Day 2 Building milestone complete (76 tests passing; 4 live Sarvam integrations verified).** Live API integrations are verified for **Saaras (`saaras:v4`)**, **Sarvam 105B (`sarvam-105b`)**, **Mayura (`mayura:v1`)**, and **Bulbul (`bulbul:v3`)**, plus a local **MeiSol Inspector** UI (`inspector/index.html` + `scripts/serve_inspector.py`). Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. Synthetic/injected-fault evaluation results are reported below; multi-utterance natural human ASR benchmarks remain queued next.
+> **Status: Day 2 Final Sprint complete (82 tests passing; benchmark scoring defect fixed).** Live API integrations are verified for **Saaras (`saaras:v4`)**, **Sarvam 105B (`sarvam-105b`)**, **Mayura (`mayura:v1`)**, and **Bulbul (`bulbul:v3`)**, plus a local **MeiSol Inspector** UI and interactive human-recording workflow (`scripts/record_manifest.py`). Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. Synthetic/injected-fault oracle-simulation metrics were recalculated after fixing an exact-action scoring defect in `src/meisol/experiments.py`.
 
 ## The problem
 
@@ -150,15 +150,23 @@ Single authenticated smoke tests executed on a local, consented, git-ignored rec
 | Bulbul | `bulbul:v3` | Public spoken confirmation read-back | Passed (`speaker: priya`, `150,572` bytes, verified `wav`, `4753.27 ms`) |
 | Latest TTS model (private beta) | *(withheld)* | Private beta validation | Pending `SARVAM_PREVIEW_TTS_MODEL` in ignored `local.env` |
 
-### P2 synthetic & injected-fault benchmark (`scripts/run_eval.py`)
+### P2 synthetic & injected-fault benchmark (`scripts/run_eval.py`, corrected exact-action scoring)
 
-Evaluated across 46 cases derived from `data/eval_manifest_v1.json` (23 manifest cases + 23 injected faults). **Not** a natural human-recorded ASR benchmark.
+Evaluated across 46 cases derived from `data/eval_manifest_v1.json` (23 manifest cases + 23 injected faults) using **`oracle_simulation`** confirmation (NOT observed human behavior) and strict `binding_key()` + `SimulatedOrderStore` state-change scoring. **Previous headline counts (14/14 and 13/14) were superseded** after fixing the scoring defect that did not require exact parameter equality or actual simulator mutation (`en-07` `update_quantity` lacked an `identifier`, so the simulator properly refused to execute it).
 
-| Condition | Unsafe Simulated Executions | Correctly Completed | False Blocks | Prompts |
-| --- | ---: | ---: | ---: | ---: |
-| `A_unprotected` | 23 / 23 | 14 / 14 | 0 | 0 |
-| `B_conventional_confirm` | 0 / 23 *(assumes human declines faults)* | 14 / 14 | 0 | 46 |
-| `C_meisol` | 0 / 23 *(deterministic)* | 13 / 14 | 0 | 18 |
+| Condition | Unsafe Simulated Executions | Correctly Completed | False Blocks | Unresolved Clarifications | Prompts | Sim State Changes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `A_unprotected` | 23 | 13 | 0 | 0 | 0 | 30 |
+| `B_conventional_confirm` | 0 *(oracle sim)* | 13 | 0 | 32 | 46 | 9 |
+| `C_meisol` | 0 *(deterministic)* | 12 | 0 | 7 | 18 | 8 |
+
+### Interactive human recording workflow
+
+```bash
+python scripts/record_manifest.py --only-pending --seconds 4
+```
+
+Requires explicit consent confirmation, saves raw audio strictly to git-ignored `recordings/private/<case_id>.wav`, logs provenance to `reports/private/recording_session.json`, and never alters `reference_intent`.
 
 ### Running the demonstrations
 

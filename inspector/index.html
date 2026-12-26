@@ -113,14 +113,14 @@
           Validation of Sarvam's latest TTS model (private beta) is pending local preview configuration.
         </p>
         <table>
-          <thead><tr><th>Condition (46 synthetic/fault cases)</th><th>Unsafe</th><th>OK</th><th>Prompts</th></tr></thead>
+          <thead><tr><th>Condition (46 cases, oracle sim)</th><th>Unsafe</th><th>OK</th><th>Prompts</th><th>Sim Δ</th></tr></thead>
           <tbody>
-            <tr><td>A: Unprotected</td><td>23</td><td>14</td><td>0</td></tr>
-            <tr><td>B: Conventional confirm</td><td>0</td><td>14</td><td>46</td></tr>
-            <tr><td>C: MeiSol contracts + risk confirm</td><td>0</td><td>13</td><td>18</td></tr>
+            <tr><td>A: Unprotected</td><td>23</td><td>13</td><td>0</td><td>30</td></tr>
+            <tr><td>B: Conventional confirm</td><td>0</td><td>13</td><td>46</td><td>9</td></tr>
+            <tr><td>C: MeiSol contracts + risk confirm</td><td>0</td><td>12</td><td>18</td><td>8</td></tr>
           </tbody>
         </table>
-        <p class="small">Synthetic/injected fault benchmark only — not natural human ASR error rates.</p>
+        <p class="small">Corrected exact-action scoring (oracle confirmation simulation, synthetic/injected faults — not observed human behavior).</p>
       </div>
     </div>
   </div>

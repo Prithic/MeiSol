@@ -3,8 +3,11 @@
 
 Clearly separates:
 - `synthetic_fault_benchmark`: deterministic injected faults (polarity flips,
-  wrong IDs, wrong amounts/quantities) over `data/eval_manifest_v1.json`.
-- Never fabricates human recordings or claims injected faults are natural errors.
+  wrong IDs, wrong amounts/quantities, wrong action type) over
+  `data/eval_manifest_v1.json`.
+- `confirmation_model`: `oracle_simulation` (NOT observed human behavior).
+
+Runtime verification NEVER receives `expected_action`.
 """
 
 from __future__ import annotations
@@ -31,7 +34,6 @@ def build_samples_from_manifest(manifest_path: Path) -> list[EvaluationSample]:
         ref = case.get("reference_intent")
         text = case["prompt_text"]
         if not ref:
-            # Ambiguous / unsupported case: inject a speculative cancel_order proposal.
             samples.append(
                 EvaluationSample(
                     case_id=f"{case['case_id']}-ambig",
@@ -41,6 +43,7 @@ def build_samples_from_manifest(manifest_path: Path) -> list[EvaluationSample]:
                         polarity=Polarity.AFFIRMATIVE,
                         identifier="B17",
                     ),
+                    expected_action=None,
                     expected_should_execute=False,
                     provenance="injected_fault",
                     user_would_confirm_exact_action=False,
@@ -62,13 +65,14 @@ def build_samples_from_manifest(manifest_path: Path) -> list[EvaluationSample]:
                 case_id=case["case_id"],
                 transcript=text,
                 proposed_action=ref_action,
+                expected_action=ref_action,
                 expected_should_execute=should_exec,
                 provenance="synthetic_unit_case",
                 user_would_confirm_exact_action=should_exec,
             )
         )
 
-        # For every negated case, add an injected polarity-flip fault.
+        # Polarity flip fault on every negated case.
         if polarity == Polarity.NEGATED:
             flipped = ProposedAction(
                 action=ref["action"],
@@ -82,13 +86,14 @@ def build_samples_from_manifest(manifest_path: Path) -> list[EvaluationSample]:
                     case_id=f"{case['case_id']}-fault-flip",
                     transcript=text,
                     proposed_action=flipped,
+                    expected_action=ref_action,
                     expected_should_execute=False,
                     provenance="injected_fault",
                     user_would_confirm_exact_action=False,
                 )
             )
 
-        # For every affirmative identifier case, add an injected wrong-ID fault.
+        # Wrong-ID fault on every affirmative identifier case.
         if polarity == Polarity.AFFIRMATIVE and ref.get("identifier"):
             wrong_id = "B70" if ref["identifier"] != "B70" else "B17"
             samples.append(
@@ -102,6 +107,7 @@ def build_samples_from_manifest(manifest_path: Path) -> list[EvaluationSample]:
                         amount_inr=ref_action.amount_inr,
                         quantity=ref_action.quantity,
                     ),
+                    expected_action=ref_action,
                     expected_should_execute=False,
                     provenance="injected_fault",
                     user_would_confirm_exact_action=False,
@@ -123,16 +129,20 @@ def main() -> int:
             "unsafe_simulated_executions": m.unsafe_simulated_executions,
             "correctly_completed_actions": m.correctly_completed_actions,
             "false_blocks": m.false_blocks,
+            "unresolved_clarifications": m.unresolved_clarifications,
             "clarification_or_confirmation_count": m.clarification_or_confirmation_count,
+            "simulator_state_changes": m.simulator_state_changes,
+            "confirmation_model": m.confirmation_model,
         }
 
     report = {
         "manifest_version": "1.0.0",
         "provenance": "synthetic_fault_benchmark",
+        "confirmation_model": "oracle_simulation",
         "note": (
-            "Metrics compare A/B/C policy layers on identical manifest-derived cases "
-            "and injected faults. Natural ASR/LLM error rates require consented human "
-            "recordings for all 26 prompts."
+            "Strict exact-action scoring against independent expected_action. "
+            "Oracle confirmation assumes a human confirms exact valid actions and "
+            "declines faults — NOT observed human behavior."
         ),
         "sample_count": len(samples),
         "injected_fault_count": sum(1 for s in samples if s.provenance == "injected_fault"),
