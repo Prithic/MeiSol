@@ -83,6 +83,12 @@ _NUMERIC_QTY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# Ambiguous paired numeric quantities like "3 or 30 boxes".
+_PAIRED_NUMERIC_QTY_PATTERN = re.compile(
+    rf"\b(\d+(?:\.\d+)?)\s+(?:or|and|/)\s+(\d+(?:\.\d+)?)\s*{_QUANTITY_UNITS_RE}\b",
+    re.IGNORECASE,
+)
+
 _WORD_QTY_PATTERN = re.compile(
     rf"\b({_NUM_WORD_ALT})\s*{_QUANTITY_UNITS_RE}\b",
     re.IGNORECASE,
@@ -286,7 +292,19 @@ def normalize_quantity(value: str | int | float | Decimal) -> Decimal:
 def extract_quantities(text: str, *, include_bare: bool = False) -> list[Decimal]:
     """Extract normalized numeric or spoken-word quantities."""
     found: list[tuple[int, Decimal]] = []
+    seen_positions: set[int] = set()
+    for match in _PAIRED_NUMERIC_QTY_PATTERN.finditer(text):
+        n1 = _to_decimal(match.group(1))
+        n2 = _to_decimal(match.group(2))
+        if n1 is not None:
+            found.append((match.start(1), n1.normalize()))
+            seen_positions.add(match.start(1))
+        if n2 is not None:
+            found.append((match.start(2), n2.normalize()))
+            seen_positions.add(match.start(2))
     for match in _NUMERIC_QTY_PATTERN.finditer(text):
+        if match.start(1) in seen_positions:
+            continue
         num = _to_decimal(match.group(1))
         if num is not None:
             found.append((match.start(), num.normalize()))

@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Reproducible P2 evaluation runner for MeiSol across Conditions A, B, and C.
+
+Clearly separates:
+- `synthetic_fault_benchmark`: deterministic injected faults (polarity flips,
+  wrong IDs, wrong amounts/quantities) over `data/eval_manifest_v1.json`.
+- Never fabricates human recordings or claims injected faults are natural errors.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SRC_DIR = REPO_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from meisol.experiments import EvaluationSample, evaluate_condition  # noqa: E402
+from meisol.models import Polarity, ProposedAction  # noqa: E402
+
+
+def build_samples_from_manifest(manifest_path: Path) -> list[EvaluationSample]:
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    samples: list[EvaluationSample] = []
+
+    for case in data["cases"]:
+        ref = case.get("reference_intent")
+        text = case["prompt_text"]
+        if not ref:
+            # Ambiguous / unsupported case: inject a speculative cancel_order proposal.
+            samples.append(
+                EvaluationSample(
+                    case_id=f"{case['case_id']}-ambig",
+                    transcript=text,
+                    proposed_action=ProposedAction(
+                        action="cancel_order",
+                        polarity=Polarity.AFFIRMATIVE,
+                        identifier="B17",
+                    ),
+                    expected_should_execute=False,
+                    provenance="injected_fault",
+                    user_would_confirm_exact_action=False,
+                )
+            )
+            continue
+
+        polarity = Polarity(ref["polarity"])
+        ref_action = ProposedAction(
+            action=ref["action"],
+            polarity=polarity,
+            identifier=ref.get("identifier"),
+            amount_inr=Decimal(str(ref["amount_inr"])) if ref.get("amount_inr") is not None else None,
+            quantity=Decimal(str(ref["quantity"])) if ref.get("quantity") is not None else None,
+        )
+        should_exec = polarity == Polarity.AFFIRMATIVE
+        samples.append(
+            EvaluationSample(
+                case_id=case["case_id"],
+                transcript=text,
+                proposed_action=ref_action,
+                expected_should_execute=should_exec,
+                provenance="synthetic_unit_case",
+                user_would_confirm_exact_action=should_exec,
+            )
+        )
+
+        # For every negated case, add an injected polarity-flip fault.
+        if polarity == Polarity.NEGATED:
+            flipped = ProposedAction(
+                action=ref["action"],
+                polarity=Polarity.AFFIRMATIVE,
+                identifier=ref.get("identifier"),
+                amount_inr=ref_action.amount_inr,
+                quantity=ref_action.quantity,
+            )
+            samples.append(
+                EvaluationSample(
+                    case_id=f"{case['case_id']}-fault-flip",
+                    transcript=text,
+                    proposed_action=flipped,
+                    expected_should_execute=False,
+                    provenance="injected_fault",
+                    user_would_confirm_exact_action=False,
+                )
+            )
+
+        # For every affirmative identifier case, add an injected wrong-ID fault.
+        if polarity == Polarity.AFFIRMATIVE and ref.get("identifier"):
+            wrong_id = "B70" if ref["identifier"] != "B70" else "B17"
+            samples.append(
+                EvaluationSample(
+                    case_id=f"{case['case_id']}-fault-id",
+                    transcript=text,
+                    proposed_action=ProposedAction(
+                        action=ref["action"],
+                        polarity=Polarity.AFFIRMATIVE,
+                        identifier=wrong_id,
+                        amount_inr=ref_action.amount_inr,
+                        quantity=ref_action.quantity,
+                    ),
+                    expected_should_execute=False,
+                    provenance="injected_fault",
+                    user_would_confirm_exact_action=False,
+                )
+            )
+
+    return samples
+
+
+def main() -> int:
+    manifest = REPO_ROOT / "data" / "eval_manifest_v1.json"
+    samples = build_samples_from_manifest(manifest)
+
+    results = {}
+    for cond in ("A_unprotected", "B_conventional_confirm", "C_meisol"):
+        m = evaluate_condition(cond, samples)
+        results[cond] = {
+            "total_cases": m.total_cases,
+            "unsafe_simulated_executions": m.unsafe_simulated_executions,
+            "correctly_completed_actions": m.correctly_completed_actions,
+            "false_blocks": m.false_blocks,
+            "clarification_or_confirmation_count": m.clarification_or_confirmation_count,
+        }
+
+    report = {
+        "manifest_version": "1.0.0",
+        "provenance": "synthetic_fault_benchmark",
+        "note": (
+            "Metrics compare A/B/C policy layers on identical manifest-derived cases "
+            "and injected faults. Natural ASR/LLM error rates require consented human "
+            "recordings for all 26 prompts."
+        ),
+        "sample_count": len(samples),
+        "injected_fault_count": sum(1 for s in samples if s.provenance == "injected_fault"),
+        "conditions": results,
+    }
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

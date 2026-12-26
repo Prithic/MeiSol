@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: Day 2 Sprint 2 unified pipeline & simulator verified (73 tests passing).** Live end-to-end execution succeeded via `scripts/run_pipeline.py` (`saaras:v4` -> `sarvam-105b` -> `verify_action` -> fictional `SimulatedOrderStore`). A 26-case versioned evaluation manifest (`data/eval_manifest_v1.json`) and comparative A/B/C experiment harness (`src/meisol/experiments.py`) are ready for human-recorded utterances. Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. No benchmark or production safety claims are made yet.
+> **Status: Day 2 Building milestone complete (76 tests passing; 4 live Sarvam integrations verified).** Live API integrations are verified for **Saaras (`saaras:v4`)**, **Sarvam 105B (`sarvam-105b`)**, **Mayura (`mayura:v1`)**, and **Bulbul (`bulbul:v3`)**, plus a local **MeiSol Inspector** UI (`inspector/index.html` + `scripts/serve_inspector.py`). Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. Synthetic/injected-fault evaluation results are reported below; multi-utterance natural human ASR benchmarks remain queued next.
 
 ## The problem
 
@@ -138,18 +138,53 @@ Single authenticated smoke tests executed on a local, consented, git-ignored rec
 - **Live end-to-end run (`recordings/private/sample.wav`, session `sprint2-live-1`):** `saaras:v4` (`1046.45 ms`, `request_id`: `20261226_649d02c0-a4e3-40ff-86dd-cff15781aa8e`) -> `sarvam-105b` (`688.06 ms`) -> `VERIFIED` / `NO_ACTION` / `SIMULATED_NO_ACTION` (`state_changed: false`, total `1925.35 ms`).
 - **Regression suite:** **73 passed, 0 failed**.
 
+## Day 2 ecosystem expansion, P2 evaluation & Inspector (2026-12-26 IST)
+
+### Verified live Sarvam integrations (`sarvamai 0.1.52`)
+
+| Product | Model | Purpose in MeiSol | Live Result |
+| --- | --- | --- | --- |
+| Saaras | `saaras:v4` | Speech-to-text | Passed (`request_id`: `20261226_649d02c0-a4e3-40ff-86dd-cff15781aa8e`, `en-IN`, `"Don't cancel order B17."`) |
+| Sarvam 105B | `sarvam-105b` | Structured intent extraction | Passed (`cancel_order`, `negated`, `B17`) |
+| Mayura | `mayura:v1` | Cross-language confirmation read-back + token check | `ta-IN`: preserved `B17` (`3816.18 ms`); `hi-IN` with `modern-colloquial` returned English unchanged (`3681.3 ms`, logged as real observed behavior) |
+| Bulbul | `bulbul:v3` | Public spoken confirmation read-back | Passed (`speaker: priya`, `150,572` bytes, verified `wav`, `4753.27 ms`) |
+| Latest TTS model (private beta) | *(withheld)* | Private beta validation | Pending `SARVAM_PREVIEW_TTS_MODEL` in ignored `local.env` |
+
+### P2 synthetic & injected-fault benchmark (`scripts/run_eval.py`)
+
+Evaluated across 46 cases derived from `data/eval_manifest_v1.json` (23 manifest cases + 23 injected faults). **Not** a natural human-recorded ASR benchmark.
+
+| Condition | Unsafe Simulated Executions | Correctly Completed | False Blocks | Prompts |
+| --- | ---: | ---: | ---: | ---: |
+| `A_unprotected` | 23 / 23 | 14 / 14 | 0 | 0 |
+| `B_conventional_confirm` | 0 / 23 *(assumes human declines faults)* | 14 / 14 | 0 | 46 |
+| `C_meisol` | 0 / 23 *(deterministic)* | 13 / 14 | 0 | 18 |
+
+### Running the demonstrations
+
+```bash
+# P0 4-scenario CLI demo (normal, live negated, injected wrong-ID fault, ambiguous qty)
+python scripts/demo_p0.py
+
+# P2 reproducible synthetic/fault benchmark
+python scripts/run_eval.py
+
+# P3 local MeiSol Inspector (API keys stay server-side; simulated orders only)
+python scripts/serve_inspector.py
+# Open http://127.0.0.1:8765
+```
+
 ## Project status
 
 - [x] Public repository and project scope
-- [x] Minimal Python package (`src/meisol/`) with separated semantic/authorization/execution model (73 passing tests)
+- [x] Minimal Python package (`src/meisol/`) with separated semantic/authorization/execution model (**76 passing tests**)
 - [x] Unified voice-to-action pipeline and fictional `SimulatedOrderStore`
-- [x] Versioned 26-case evaluation manifest and A/B/C experiment harness
-- [x] Verified live Saaras (`saaras:v4`) + Sarvam 105B (`sarvam-105b`) end-to-end run
+- [x] Versioned 26-case evaluation manifest and reproducible P2 A/B/C harness
+- [x] Verified live Saaras (`saaras:v4`), Sarvam 105B (`sarvam-105b`), Mayura (`mayura:v1`), and Bulbul (`bulbul:v3`) integrations
+- [x] Local MeiSol Inspector UI (`inspector/index.html` + `scripts/serve_inspector.py`)
 - [ ] Verified private access to Sarvam's latest TTS model (pending `SARVAM_PREVIEW_TTS_MODEL` in ignored `local.env`)
 - [ ] Human-recorded multi-utterance evaluation (25 prompts awaiting recording)
-- [ ] Spoken confirmation via authorized preview TTS
-- [ ] Inspector and deployed demonstration
-- [ ] Reproducible benchmark report
+- [ ] Final reproducible natural-error benchmark report
 
 ## Links
 
