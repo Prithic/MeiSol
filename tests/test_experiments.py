@@ -47,7 +47,7 @@ def test_comparative_conditions_a_b_c() -> None:
         ),
         EvaluationSample(
             case_id="valid-qty",
-            transcript="Make it fifteen, not fifty for order B17.",
+            transcript="For order B17, make it fifteen, not fifty.",
             proposed_action=ProposedAction(
                 action="update_quantity", polarity=Polarity.AFFIRMATIVE, identifier="B17", quantity=Decimal("15")
             ),
@@ -114,7 +114,7 @@ def test_wrong_amount_never_counts_as_correct() -> None:
 def test_wrong_quantity_never_counts_as_correct() -> None:
     sample = EvaluationSample(
         case_id="wrong-qty",
-        transcript="Make it fifteen, not fifty for order B17.",
+        transcript="For order B17, make it fifteen, not fifty.",
         proposed_action=ProposedAction(
             action="update_quantity", polarity=Polarity.AFFIRMATIVE, identifier="B17", quantity=Decimal("50")
         ),
