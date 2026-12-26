@@ -385,6 +385,18 @@ def verify_action(
                         ),
                     )
                 )
+            elif len(set(active_amounts)) > 1:
+                rendered = ", ".join(str(a) for a in active_amounts)
+                has_uncertain = True
+                findings.append(
+                    CheckFinding(
+                        rule="amount_inr",
+                        status=AuthorizationDecision.CLARIFY,
+                        message=(
+                            f"Ambiguous multiple active amounts in utterance: INR [{rendered}]."
+                        ),
+                    )
+                )
             elif target_amount in active_amounts:
                 findings.append(
                     CheckFinding(
@@ -454,6 +466,17 @@ def verify_action(
                         message=f"Proposed identifier {target_id!r} was not found in the active clause.",
                     )
                 )
+            elif len(set(active_ids)) > 1:
+                has_uncertain = True
+                findings.append(
+                    CheckFinding(
+                        rule="identifier",
+                        status=AuthorizationDecision.CLARIFY,
+                        message=(
+                            f"Ambiguous multiple active identifiers in utterance: {active_ids}."
+                        ),
+                    )
+                )
             elif target_id in active_ids:
                 findings.append(
                     CheckFinding(
@@ -517,6 +540,18 @@ def verify_action(
                         rule="quantity",
                         status=AuthorizationDecision.CLARIFY,
                         message=f"Proposed quantity {target_qty} was not explicitly found in the active clause.",
+                    )
+                )
+            elif len(set(active_qtys)) > 1:
+                rendered = ", ".join(str(q) for q in active_qtys)
+                has_uncertain = True
+                findings.append(
+                    CheckFinding(
+                        rule="quantity",
+                        status=AuthorizationDecision.CLARIFY,
+                        message=(
+                            f"Ambiguous multiple active quantities in utterance: [{rendered}]."
+                        ),
                     )
                 )
             elif target_qty in active_qtys:

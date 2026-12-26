@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: Day 2 Sprint 1 reliability refactor complete (63 tests passing).** Single authenticated smoke tests passed on Day 1 for `saaras:v4` (speech-to-text) and `sarvam-105b` (structured intent extraction). On Day 2, MeiSol separated semantic consistency (`VERIFIED` / `MISMATCH` / `UNCERTAIN`), authorization policy (`ALLOW` / `CLARIFY` / `BLOCK` / `NO_ACTION`), and simulated execution outcome (`SIMULATED_EXECUTED` / `SIMULATED_NO_ACTION` / `NOT_EXECUTED`). Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. No benchmark or production safety claims are made yet.
+> **Status: Day 2 Sprint 2 unified pipeline & simulator verified (73 tests passing).** Live end-to-end execution succeeded via `scripts/run_pipeline.py` (`saaras:v4` -> `sarvam-105b` -> `verify_action` -> fictional `SimulatedOrderStore`). A 26-case versioned evaluation manifest (`data/eval_manifest_v1.json`) and comparative A/B/C experiment harness (`src/meisol/experiments.py`) are ready for human-recorded utterances. Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. No benchmark or production safety claims are made yet.
 
 ## The problem
 
@@ -128,16 +128,26 @@ Single authenticated smoke tests executed on a local, consented, git-ignored rec
 - **Preview TTS script hardening:** `scripts/smoke_preview_tts.py` now applies `SARVAM_PREVIEW_TTS_ENDPOINT` via `SarvamAIEnvironment` when set, restricts output paths strictly to `reports/private/`, and detects container format from magic bytes.
 - **Regression suite:** Expanded from 42 baseline tests to **63 passing tests** (including 21 adversarial regression tests).
 
+## Day 2 Sprint 2 unified pipeline & simulator (2026-12-26 IST)
+
+- **Unified pipeline (`src/meisol/pipeline.py`, `scripts/run_pipeline.py`):** Connects `audio -> Saaras -> Sarvam 105B (strict schema validation) -> verify_action -> session-bound authorization -> fictional SimulatedOrderStore`.
+- **Simulated order store (`src/meisol/simulator.py`):** Fictional orders (`B17`, `B70`, `B71`, `INV42`) with before/after state snapshots, monotonic `state_version`, and session-bound confirmations that reject stale or mismatched approvals.
+- **Conflicting active values:** Multiple active amounts, identifiers, or quantities in the same clause now return `UNCERTAIN` / `CLARIFY`.
+- **Evaluation manifest (`data/eval_manifest_v1.json`):** 26 cases spanning English, Tamil, Tanglish, and Hindi/Hinglish with independently defined reference intents (1 human-recorded sample linked so far; 25 marked `unrecorded_prompt`).
+- **Comparative harness (`src/meisol/experiments.py`):** Evaluates Conditions A (unprotected), B (conventional explicit confirmation), and C (MeiSol semantic contracts + risk-based confirmation) without passing reference labels to runtime verification.
+- **Live end-to-end run (`recordings/private/sample.wav`, session `sprint2-live-1`):** `saaras:v4` (`1046.45 ms`, `request_id`: `20261226_649d02c0-a4e3-40ff-86dd-cff15781aa8e`) -> `sarvam-105b` (`688.06 ms`) -> `VERIFIED` / `NO_ACTION` / `SIMULATED_NO_ACTION` (`state_changed: false`, total `1925.35 ms`).
+- **Regression suite:** **73 passed, 0 failed**.
+
 ## Project status
 
 - [x] Public repository and project scope
-- [x] Minimal Python package (`src/meisol/`) with separated semantic/authorization/execution model (63 passing tests)
-- [x] Saaras (`saaras:v4`), Sarvam 105B (`sarvam-105b`), and hardened private preview-TTS smoke-test scripts
-- [x] Verified live Saaras API call (`saaras:v4`)
-- [x] Verified live structured intent extraction call (`sarvam-105b`)
+- [x] Minimal Python package (`src/meisol/`) with separated semantic/authorization/execution model (73 passing tests)
+- [x] Unified voice-to-action pipeline and fictional `SimulatedOrderStore`
+- [x] Versioned 26-case evaluation manifest and A/B/C experiment harness
+- [x] Verified live Saaras (`saaras:v4`) + Sarvam 105B (`sarvam-105b`) end-to-end run
 - [ ] Verified private access to Sarvam's latest TTS model (pending `SARVAM_PREVIEW_TTS_MODEL` in ignored `local.env`)
-- [ ] Spoken confirmation
-- [ ] Human-recorded evaluation cases
+- [ ] Human-recorded multi-utterance evaluation (25 prompts awaiting recording)
+- [ ] Spoken confirmation via authorized preview TTS
 - [ ] Inspector and deployed demonstration
 - [ ] Reproducible benchmark report
 
