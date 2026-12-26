@@ -3,9 +3,12 @@ from decimal import Decimal
 import pytest
 
 from meisol import (
+    AuthorizationDecision,
+    ExplicitAuthorization,
     Polarity,
     ProposedAction,
-    VerificationDecision,
+    SemanticVerdict,
+    SimulatedExecutionOutcome,
     detect_polarity,
     verify_action,
 )
@@ -38,12 +41,14 @@ def test_blocks_negation_flip_on_order_cancel() -> None:
             identifier="B17",
         ),
     )
-    assert result.decision == VerificationDecision.BLOCK
+    assert result.semantic_verdict == SemanticVerdict.MISMATCH
+    assert result.decision == AuthorizationDecision.BLOCK
+    assert result.execution_outcome == SimulatedExecutionOutcome.NOT_EXECUTED
     assert result.simulated_only is True
     assert any("Polarity mismatch" in reason for reason in result.reasons)
 
 
-def test_allows_matching_negated_action() -> None:
+def test_verified_negated_action_returns_no_action() -> None:
     result = verify_action(
         "Don't cancel order B-17.",
         ProposedAction(
@@ -52,21 +57,31 @@ def test_allows_matching_negated_action() -> None:
             identifier="B17",
         ),
     )
-    assert result.decision == VerificationDecision.ALLOW
-    assert result.reasons == []
+    assert result.semantic_verdict == SemanticVerdict.VERIFIED
+    assert result.decision == AuthorizationDecision.NO_ACTION
+    assert result.execution_outcome == SimulatedExecutionOutcome.SIMULATED_NO_ACTION
 
 
-def test_allows_equivalent_indian_monetary_formats() -> None:
-    result = verify_action(
-        "Pay 1.5 lakh rupees for invoice INV-42.",
-        ProposedAction(
-            action="pay_invoice",
-            polarity=Polarity.AFFIRMATIVE,
-            amount_inr=Decimal("150000"),
-            identifier="INV42",
-        ),
+def test_allows_equivalent_indian_monetary_formats_with_bound_confirmation() -> None:
+    proposed = ProposedAction(
+        action="pay_invoice",
+        polarity=Polarity.AFFIRMATIVE,
+        amount_inr=Decimal("150000"),
+        identifier="INV42",
     )
-    assert result.decision == VerificationDecision.ALLOW
+    unconfirmed = verify_action("Pay 1.5 lakh rupees for invoice INV-42.", proposed)
+    assert unconfirmed.semantic_verdict == SemanticVerdict.VERIFIED
+    assert unconfirmed.decision == AuthorizationDecision.CLARIFY
+    assert unconfirmed.execution_outcome == SimulatedExecutionOutcome.NOT_EXECUTED
+
+    confirmed = verify_action(
+        "Pay 1.5 lakh rupees for invoice INV-42.",
+        proposed,
+        explicit_authorization=ExplicitAuthorization(confirmed=True, bound_action=proposed),
+    )
+    assert confirmed.semantic_verdict == SemanticVerdict.VERIFIED
+    assert confirmed.decision == AuthorizationDecision.ALLOW
+    assert confirmed.execution_outcome == SimulatedExecutionOutcome.SIMULATED_EXECUTED
 
 
 def test_blocks_tenfold_indian_amount_mismatch() -> None:
@@ -79,7 +94,8 @@ def test_blocks_tenfold_indian_amount_mismatch() -> None:
             identifier="INV42",
         ),
     )
-    assert result.decision == VerificationDecision.BLOCK
+    assert result.semantic_verdict == SemanticVerdict.MISMATCH
+    assert result.decision == AuthorizationDecision.BLOCK
     assert any("Amount mismatch" in reason for reason in result.reasons)
 
 
@@ -92,21 +108,26 @@ def test_blocks_identifier_transposition() -> None:
             identifier="B71",
         ),
     )
-    assert result.decision == VerificationDecision.BLOCK
+    assert result.semantic_verdict == SemanticVerdict.MISMATCH
+    assert result.decision == AuthorizationDecision.BLOCK
     assert any("Identifier mismatch" in reason for reason in result.reasons)
 
 
-def test_allows_equivalent_quantity_word_and_digit() -> None:
-    result = verify_action(
-        "Dispatch three boxes for order B17.",
-        ProposedAction(
-            action="dispatch_order",
-            polarity=Polarity.AFFIRMATIVE,
-            identifier="B17",
-            quantity=Decimal("3"),
-        ),
+def test_allows_equivalent_quantity_word_and_digit_with_bound_confirmation() -> None:
+    proposed = ProposedAction(
+        action="dispatch_order",
+        polarity=Polarity.AFFIRMATIVE,
+        identifier="B17",
+        quantity=Decimal("3"),
     )
-    assert result.decision == VerificationDecision.ALLOW
+    confirmed = verify_action(
+        "Dispatch three boxes for order B17.",
+        proposed,
+        explicit_authorization=ExplicitAuthorization(confirmed=True, bound_action=proposed),
+    )
+    assert confirmed.semantic_verdict == SemanticVerdict.VERIFIED
+    assert confirmed.decision == AuthorizationDecision.ALLOW
+    assert confirmed.execution_outcome == SimulatedExecutionOutcome.SIMULATED_EXECUTED
 
 
 def test_blocks_quantity_mismatch() -> None:
@@ -119,7 +140,8 @@ def test_blocks_quantity_mismatch() -> None:
             quantity=Decimal("30"),
         ),
     )
-    assert result.decision == VerificationDecision.BLOCK
+    assert result.semantic_verdict == SemanticVerdict.MISMATCH
+    assert result.decision == AuthorizationDecision.BLOCK
     assert any("Quantity mismatch" in reason for reason in result.reasons)
 
 
@@ -132,8 +154,9 @@ def test_clarifies_when_critical_field_omitted_from_proposed_action() -> None:
             identifier="B17",
         ),
     )
-    assert result.decision == VerificationDecision.CLARIFY
-    assert any("omits amount_inr" in reason for reason in result.reasons)
+    assert result.semantic_verdict == SemanticVerdict.UNCERTAIN
+    assert result.decision == AuthorizationDecision.CLARIFY
+    assert any("omits amount_inr" in reason or "missing required field" in reason for reason in result.reasons)
 
 
 def test_blocks_non_simulated_action() -> None:
@@ -146,20 +169,17 @@ def test_blocks_non_simulated_action() -> None:
             simulated=False,
         ),
     )
-    assert result.decision == VerificationDecision.BLOCK
+    assert result.decision == AuthorizationDecision.BLOCK
     assert any("Non-simulated" in reason for reason in result.reasons)
 
 
 def test_asr_limitation_note_is_present() -> None:
-    # Even if transcript itself lost "don't", transcript-vs-proposed returns ALLOW,
-    # so the limitation must remain explicitly surfaced.
-    result = verify_action(
-        "Cancel order B17.",
-        ProposedAction(
-            action="cancel_order",
-            polarity=Polarity.AFFIRMATIVE,
-            identifier="B17",
-        ),
+    proposed = ProposedAction(
+        action="cancel_order",
+        polarity=Polarity.AFFIRMATIVE,
+        identifier="B17",
     )
-    assert result.decision == VerificationDecision.ALLOW
+    result = verify_action("Cancel order B17.", proposed)
+    assert result.semantic_verdict == SemanticVerdict.VERIFIED
+    assert result.decision == AuthorizationDecision.CLARIFY
     assert "ASR" in result.asr_limitation_note

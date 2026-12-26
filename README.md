@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: Day 1 live smoke tests verified (Saaras + Sarvam 105B).** Single authenticated smoke tests have succeeded for `saaras:v4` (speech-to-text) and `sarvam-105b` (structured intent extraction) alongside deterministic semantic-contract unit tests. No benchmark or safety improvement claims are made yet. Private validation for Sarvam's latest TTS model is pending local preview configuration.
+> **Status: Day 2 Sprint 1 reliability refactor complete (63 tests passing).** Single authenticated smoke tests passed on Day 1 for `saaras:v4` (speech-to-text) and `sarvam-105b` (structured intent extraction). On Day 2, MeiSol separated semantic consistency (`VERIFIED` / `MISMATCH` / `UNCERTAIN`), authorization policy (`ALLOW` / `CLARIFY` / `BLOCK` / `NO_ACTION`), and simulated execution outcome (`SIMULATED_EXECUTED` / `SIMULATED_NO_ACTION` / `NOT_EXECUTED`). Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. No benchmark or production safety claims are made yet.
 
 ## The problem
 
@@ -119,14 +119,23 @@ Single authenticated smoke tests executed on a local, consented, git-ignored rec
 | Intent extraction + verification | `sarvam-105b` | Passed | 971.27 ms | Extracted `cancel_order` (`polarity: negated`, `identifier: B17`); deterministic check returned `ALLOW` (`simulated_only: true`) |
 | Latest TTS model (private beta) | *(withheld)* | Pending | — | Local preview model configuration not yet added to ignored `local.env` |
 
+## Day 2 Sprint 1 reliability fixes (2026-12-26 IST)
+
+- **Separated verdicts:** `verify_action()` now returns independent `semantic_verdict` (`VERIFIED` / `MISMATCH` / `UNCERTAIN`), `decision` / `authorization` (`ALLOW` / `CLARIFY` / `BLOCK` / `NO_ACTION`), and `execution_outcome` (`SIMULATED_EXECUTED` / `SIMULATED_NO_ACTION` / `NOT_EXECUTED`). A verified negated intent returns `NO_ACTION` and never authorizes execution.
+- **Bound confirmation for sensitive actions:** `cancel_order`, `transfer_money`, `pay_invoice`, `pay_order`, and `dispatch_order` require an `ExplicitAuthorization` bound to the exact `ProposedAction.binding_key()` before returning `ALLOW`.
+- **Action-type, required-field, and invalid-input checks:** Mismatched actions (`"Confirm order B17."` vs `cancel_order`), missing required arguments, negative/zero/non-finite numbers, and empty utterances fail closed.
+- **Contrastive corrections & Indic negation fixes:** Handled `"X, not Y"` and `"Don't ... X; ... Y instead"` clauses, avoided `"order no 17"` negation false positives, added Tanglish negation (`pannadheenga` / `பண்ணாதீங்க`), and extracted spoken Indian-scale amounts (`"one lakh fifty thousand rupees"`).
+- **Preview TTS script hardening:** `scripts/smoke_preview_tts.py` now applies `SARVAM_PREVIEW_TTS_ENDPOINT` via `SarvamAIEnvironment` when set, restricts output paths strictly to `reports/private/`, and detects container format from magic bytes.
+- **Regression suite:** Expanded from 42 baseline tests to **63 passing tests** (including 21 adversarial regression tests).
+
 ## Project status
 
 - [x] Public repository and project scope
-- [x] Minimal Python package (`src/meisol/`) and deterministic semantic-contract tests (42 passing)
-- [x] Saaras (`saaras:v4`), Sarvam 105B (`sarvam-105b`), and private preview-TTS smoke-test scripts implemented
+- [x] Minimal Python package (`src/meisol/`) with separated semantic/authorization/execution model (63 passing tests)
+- [x] Saaras (`saaras:v4`), Sarvam 105B (`sarvam-105b`), and hardened private preview-TTS smoke-test scripts
 - [x] Verified live Saaras API call (`saaras:v4`)
 - [x] Verified live structured intent extraction call (`sarvam-105b`)
-- [ ] Verified private access to Sarvam's latest TTS model (pending local configuration)
+- [ ] Verified private access to Sarvam's latest TTS model (pending `SARVAM_PREVIEW_TTS_MODEL` in ignored `local.env`)
 - [ ] Spoken confirmation
 - [ ] Human-recorded evaluation cases
 - [ ] Inspector and deployed demonstration

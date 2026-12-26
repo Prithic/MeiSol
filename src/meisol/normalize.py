@@ -52,12 +52,15 @@ _SCALE_WORDS: dict[str, Decimal] = {
 _CURRENCY_PREFIX_RE = r"(?:₹|rs\.?|inr|rupees?)"
 _NUMERIC_TOKEN_RE = r"\d+(?:,\d+)*(?:\.\d+)?"
 _SCALE_TOKEN_RE = r"(?:crores?|cr|lakhs?|lacs?|thousand|hundred|k)"
+_NUM_WORD_ALT = "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True))
+_SPOKEN_TOKEN_RE = rf"(?:{_NUM_WORD_ALT}|crores?|cr|lakhs?|lacs?|thousand|hundred|and)"
 
 _AMOUNT_PATTERN = re.compile(
     rf"(?:(?P<pre_cur>{_CURRENCY_PREFIX_RE})\s*(?P<pre_num>{_NUMERIC_TOKEN_RE})\s*(?P<pre_scale>{_SCALE_TOKEN_RE})?"
     rf"|(?P<post_num>{_NUMERIC_TOKEN_RE})\s*(?P<post_scale>{_SCALE_TOKEN_RE})\s*(?:{_CURRENCY_PREFIX_RE})?"
     rf"|(?P<unit_num>{_NUMERIC_TOKEN_RE})\s*(?:rs\.?|inr|rupees?)\b"
-    rf"|(?P<paise_num>{_NUMERIC_TOKEN_RE})\s*paise\b)",
+    rf"|(?P<paise_num>{_NUMERIC_TOKEN_RE})\s*paise\b"
+    rf"|(?P<spoken_cur>{_SPOKEN_TOKEN_RE}(?:\s+{_SPOKEN_TOKEN_RE})*)\s*(?:rs\.?|inr|rupees?)\b)",
     re.IGNORECASE,
 )
 
@@ -66,6 +69,10 @@ _IDENTIFIER_PATTERN = re.compile(
     r"([A-Za-z]{1,4})[-\s]?(\d{1,8})\b",
     re.IGNORECASE,
 )
+
+# Standalone alphanumeric IDs such as B17, B70, INV-42 (used when noun was in an earlier clause).
+_BARE_ID_PATTERN = re.compile(r"\b([A-Za-z]{1,4})[-]?(\d{1,8})\b")
+_ID_STOPWORDS = frozenset({"RS", "INR", "NO", "ID"})
 
 _QUANTITY_UNITS_RE = (
     r"(?:units?|items?|pieces?|pcs|boxes?|packs?|packets?|bundles?|kg|g|grams?|litres?|liters?|l)"
@@ -77,7 +84,12 @@ _NUMERIC_QTY_PATTERN = re.compile(
 )
 
 _WORD_QTY_PATTERN = re.compile(
-    rf"\b({'|'.join(sorted(_NUMBER_WORDS, key=len, reverse=True))})\s*{_QUANTITY_UNITS_RE}\b",
+    rf"\b({_NUM_WORD_ALT})\s*{_QUANTITY_UNITS_RE}\b",
+    re.IGNORECASE,
+)
+
+_BARE_NUMBER_WORD_PATTERN = re.compile(
+    rf"\b({_NUM_WORD_ALT}|\d+(?:\.\d+)?)\b",
     re.IGNORECASE,
 )
 
@@ -127,37 +139,38 @@ def _parse_word_number_phrase(text: str) -> Decimal | None:
 
 
 def normalize_inr_amount(value: str | int | float | Decimal) -> Decimal:
-    """Normalize an Indian monetary expression to a Decimal value in INR.
-
-    Examples:
-        "₹1,50,000" -> Decimal("150000")
-        "1.5 lakh" -> Decimal("150000")
-        "2 crores" -> Decimal("20000000")
-        "50 paise" -> Decimal("0.50")
-    """
+    """Normalize an Indian monetary expression to a Decimal value in INR."""
     if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError("Amount must be a finite number.")
         return value.normalize()
+    if isinstance(value, bool):
+        raise ValueError("Boolean is not a valid monetary amount.")
     if isinstance(value, int):
         return Decimal(value)
     if isinstance(value, float):
-        return Decimal(str(value)).normalize()
+        dec = Decimal(str(value))
+        if not dec.is_finite():
+            raise ValueError("Amount must be a finite number.")
+        return dec.normalize()
 
     text = value.strip()
     if not text:
         raise ValueError("Amount string must not be empty.")
 
-    # Handle numeric values with optional currency/scale.
     extracted = extract_inr_amounts(text)
     if len(extracted) == 1:
         return extracted[0]
 
-    # Handle plain numeric strings (including Indian comma grouping).
     plain = _to_decimal(text)
     if plain is not None:
+        if not plain.is_finite():
+            raise ValueError("Amount must be a finite number.")
         return plain.normalize()
 
-    # Handle spoken word phrases such as "two lakh fifty thousand rupees".
-    stripped = re.sub(rf"\b(?:rupees?|inr|rs\.?)\b|₹", "", text, flags=re.IGNORECASE).strip()
+    stripped = re.sub(
+        rf"\b(?:rupees?|inr|rs\.?)\b|₹", "", text, flags=re.IGNORECASE
+    ).strip()
     word_val = _parse_word_number_phrase(stripped)
     if word_val is not None:
         return word_val.normalize()
@@ -166,7 +179,7 @@ def normalize_inr_amount(value: str | int | float | Decimal) -> Decimal:
 
 
 def extract_inr_amounts(text: str) -> list[Decimal]:
-    """Extract normalized INR amounts found in free text."""
+    """Extract normalized INR amounts (numeric and spoken Indian-scale phrases) from text."""
     amounts: list[Decimal] = []
     for match in _AMOUNT_PATTERN.finditer(text):
         if match.group("pre_num"):
@@ -189,6 +202,10 @@ def extract_inr_amounts(text: str) -> list[Decimal]:
             num = _to_decimal(match.group("paise_num"))
             if num is not None:
                 amounts.append((num / Decimal("100")).normalize())
+        elif match.group("spoken_cur"):
+            val = _parse_word_number_phrase(match.group("spoken_cur"))
+            if val is not None:
+                amounts.append(val.normalize())
     return amounts
 
 
@@ -200,26 +217,47 @@ def normalize_identifier(value: str) -> str:
     match = _IDENTIFIER_PATTERN.search(text)
     if match:
         return f"{match.group(1).upper()}{match.group(2)}"
-    cleaned = re.sub(r"^(?:order|bundle|invoice|ticket|ref|id)\s*#?\s*", "", text, flags=re.IGNORECASE)
+    cleaned = re.sub(
+        r"^(?:order|bundle|invoice|ticket|ref|reference|id)\s*(?:#|no\.?|number)?\s*",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
     cleaned = re.sub(r"[-\s#]+", "", cleaned).upper()
     if not cleaned:
         raise ValueError(f"Could not normalize identifier: {value!r}")
     return cleaned
 
 
-def extract_identifiers(text: str) -> list[str]:
+def extract_identifiers(text: str, *, include_bare: bool = False) -> list[str]:
     """Extract normalized order/bundle identifiers mentioned in free text."""
-    return [f"{m.group(1).upper()}{m.group(2)}" for m in _IDENTIFIER_PATTERN.finditer(text)]
+    results = [f"{m.group(1).upper()}{m.group(2)}" for m in _IDENTIFIER_PATTERN.finditer(text)]
+    if include_bare:
+        for m in _BARE_ID_PATTERN.finditer(text):
+            prefix = m.group(1).upper()
+            if prefix in _ID_STOPWORDS:
+                continue
+            code = f"{prefix}{m.group(2)}"
+            if code not in results:
+                results.append(code)
+    return results
 
 
 def normalize_quantity(value: str | int | float | Decimal) -> Decimal:
     """Normalize a quantity expression (e.g. 'three units' or '3') to Decimal."""
     if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError("Quantity must be a finite number.")
         return value.normalize()
+    if isinstance(value, bool):
+        raise ValueError("Boolean is not a valid quantity.")
     if isinstance(value, int):
         return Decimal(value)
     if isinstance(value, float):
-        return Decimal(str(value)).normalize()
+        dec = Decimal(str(value))
+        if not dec.is_finite():
+            raise ValueError("Quantity must be a finite number.")
+        return dec.normalize()
 
     text = value.strip()
     if not text:
@@ -227,13 +265,17 @@ def normalize_quantity(value: str | int | float | Decimal) -> Decimal:
 
     plain = _to_decimal(text)
     if plain is not None:
+        if not plain.is_finite():
+            raise ValueError("Quantity must be a finite number.")
         return plain.normalize()
 
     extracted = extract_quantities(text)
     if len(extracted) == 1:
         return extracted[0]
 
-    stripped = re.sub(rf"\b{_QUANTITY_UNITS_RE}\b", "", text, flags=re.IGNORECASE).strip()
+    stripped = re.sub(
+        rf"\b{_QUANTITY_UNITS_RE}\b", "", text, flags=re.IGNORECASE
+    ).strip()
     word_val = _parse_word_number_phrase(stripped)
     if word_val is not None:
         return word_val.normalize()
@@ -241,8 +283,8 @@ def normalize_quantity(value: str | int | float | Decimal) -> Decimal:
     raise ValueError(f"Could not parse quantity: {value!r}")
 
 
-def extract_quantities(text: str) -> list[Decimal]:
-    """Extract normalized numeric or spoken-word quantities tied to item units."""
+def extract_quantities(text: str, *, include_bare: bool = False) -> list[Decimal]:
+    """Extract normalized numeric or spoken-word quantities."""
     found: list[tuple[int, Decimal]] = []
     for match in _NUMERIC_QTY_PATTERN.finditer(text):
         num = _to_decimal(match.group(1))
@@ -251,5 +293,16 @@ def extract_quantities(text: str) -> list[Decimal]:
     for match in _WORD_QTY_PATTERN.finditer(text):
         word = match.group(1).lower()
         found.append((match.start(), Decimal(_NUMBER_WORDS[word]).normalize()))
+
+    if not found and include_bare:
+        for match in _BARE_NUMBER_WORD_PATTERN.finditer(text):
+            tok = match.group(1).lower()
+            if tok in _NUMBER_WORDS:
+                found.append((match.start(), Decimal(_NUMBER_WORDS[tok]).normalize()))
+            else:
+                num = _to_decimal(tok)
+                if num is not None:
+                    found.append((match.start(), num.normalize()))
+
     found.sort(key=lambda pair: pair[0])
     return [val for _, val in found]
