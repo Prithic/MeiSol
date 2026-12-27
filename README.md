@@ -1,10 +1,27 @@
-# MeiSol (மெய்ச்சொல்)
+# MeiSol Business (மெய்ச்சொல்)
 
-**Preserve meaning before machines act.**
+**Your business, in your language.**
 
-MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
+Review a purchase order, check pending quantities and approve a dispatch at a fictional Tiruppur textile desk. Every change stays inside a temporary session. No real order or message leaves the desk.
 
-> **Offline release candidate** · See [independent audit](AUDIT.md) for browser evidence, limitations and deployment. All actions are simulated.
+![Live Order Desk](reports/screenshots/business.png)
+
+## Try the daily workflow
+
+1. Select Pending orders. B17 starts with 40 of 200 pieces sent. The initial 40 is fictional history.
+2. Open Upload PO and choose the cached sample or download and re-upload the same PDF. Review the buyer and limit before saving. The sample uses a prior extraction and the buyer from the fixture.
+3. Type “Dispatch 161 pieces for B17” to see the remaining quantity check. Then try “B17 order-la 15 pieces dispatch pannunga”. Review the receipt, approve once and check that 145 remain.
+4. Open Buyer voice note. Preview or copy the update. Offline speech depends on installed local voices and speech packs. Under the Hood contains the independent comparison lab, with separate records.
+
+## Run locally
+
+Use Python 3.11+, install with python -m pip install -e ".[dev]" and run python scripts/serve_inspector.py. Open http://127.0.0.1:8765. The default offline mode uses no provider calls. The free Render blueprint needs no secrets. Sessions reset on refresh, eviction or restart. Use fictional data only.
+
+Live operator testing requires DEMO_MODE=false and a server-only SARVAM_API_KEY. Keep that configuration private on loopback. Live audio goes to Saaras. The desk accepts constrained English and Tanglish dispatch patterns. Language selection controls transcription and live read-back, without guaranteeing native command parsing. Other PDFs go to Document AI (2 MB maximum). Review all extracted fields. Mayura and public Bulbul provide translated WAV previews with a token check. Speech recognition and translation can still change meaning. No public live release is approved.
+
+## Private research
+
+Run python scripts/prepare_blinded_listening.py and then python scripts/listening_form.py locally. Only use listen.html in a participant folder after confirming access terms and consent. Avoid showing the operator key. Keep response downloads private. The original twenty clips test comprehension and preference. For the separate matched study, record the eight scripts under the ignored delivery folder twice with the same authorized voice and model. Name pairs 0-neutral.wav and 0-expressive.wav through index 7. Run the form builder again and alternate allocation across the two counterbalanced participant folders. Decision time starts at playback and ends at selection. Score correct approval or rejection, field recall, negation, confidence and clarity separately. No participant results yet.
 
 ## The problem
 
@@ -186,7 +203,7 @@ $env:PORT="28768"
 python scripts/serve_inspector.py
 ```
 
-Open http://127.0.0.1:28768. Choose PO Qty Conflict and Verify Action. B17 stays at 3. Choose Normal cancel, verify and confirm to see the simulated order change. See [audit](AUDIT.md) and [benchmark](reports/benchmark.json).
+Open http://127.0.0.1:28768. Select Under the Hood. Choose PO Qty Conflict and Verify Action. B17 stays at 3. Choose Normal cancel, verify and confirm to see the simulated order change. See [audit](AUDIT.md) and [benchmark](reports/benchmark.json).
 
 ## Browser evidence
 

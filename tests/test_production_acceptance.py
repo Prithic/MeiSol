@@ -284,3 +284,55 @@ def test_paired_demo_and_authorized_quantity():
     finally:
         server.shutdown()
         server.server_close()
+
+def test_business_dispatch_authorization_and_isolation():
+    server, base, mod = _start_server()
+    try:
+        def session():
+            return {"X-MeiSol-Session": _req(base + "/api/session")[1]["session_id"]}
+        a, b = session(), session()
+
+        def post(op, headers=a, **kwargs):
+            return _req(base + "/desk/" + op, method="POST", headers=headers, body=kwargs)
+
+        initial = post("state")[1]
+        for phrase in ("Dispatch 161 pieces for B17", "Don't dispatch 10 pieces for B17",
+                       "Dispatch 3 or 30 pieces for B17", "Dispatch 5 boxes for B17"):
+            _, data = post("command", text=phrase)
+            assert not data["review"] and data["orders"] == initial["orders"]
+        phrase = "B17 order-la 15 pieces dispatch pannunga."
+        token = post("command", text=phrase)[1]["review"]["token"]
+        assert post("decision", b, token=token, approve=True)[0] == 400
+        assert post("decision", token=token, approve="false")[0] == 400
+        assert post("decision", token=token, approve=False)[1]["orders"] == initial["orders"]
+        token = post("command", text=phrase)[1]["review"]["token"]
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(2) as pool:
+            statuses = list(pool.map(lambda _: post("decision",token=token,approve=True)[0],range(2)))
+        assert sorted(statuses) == [200,400]
+        state = post("state")[1]
+        assert state["orders"]["B17"]["sent"] == 55 and state["version"] == 1
+        assert "145 pieces" in post("note",version=1)[1]["message"]
+        assert post("state",b)[1]["orders"] == initial["orders"]
+        assert not post("command",text="Dispatch 146 pieces for B17")[1]["review"]
+        token = post("command",text=phrase)[1]["review"]["token"]
+        mod.CONFIRM_TTL_SECONDS = -1
+        assert post("decision",token=token,approve=True)[0] == 400
+        assert post("state")[1]["orders"] == state["orders"]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_business_po_review_and_limit():
+    from meisol.business import Desk, DeskError, validate_po
+    desk = Desk()
+    with pytest.raises(DeskError):
+        validate_po(dict(order_id="C42",customer="Demo",authorized_quantity=1.5))
+    po = validate_po(dict(order_id="C42",customer="Demo",authorized_quantity=30))
+    review = desk.operate("po",dict(**po,origin="Test"),"test",120)["review"]
+    assert "C42" not in desk.orders
+    desk.operate("decision",dict(token=review["token"],approve=True),"test",120)
+    assert desk.orders["C42"]["total"] == 30
+    assert not desk.operate("command",{"text":"Dispatch 31 pieces for C42"},"test",120)["review"]
+    assert desk.orders["C42"]["sent"] == 0

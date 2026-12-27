@@ -78,7 +78,7 @@ def main():
 
             call("Page.enable")
             call("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 1000, "deviceScaleFactor": 1, "mobile": False})
-            call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            call("Page.navigate", {"url": f"http://127.0.0.1:{port}/lab"})
             wait_for(lambda: evaluate("document.querySelector('#ordersBody tr') !== null"))
             for preset, expected in [("normal", "CLARIFY"), ("negated", "NO_ACTION"), ("fault_id", "BLOCK"), ("po_conflict", "BLOCK"), ("ambig_qty", "CLARIFY")]:
                 evaluate(f"loadPreset('{preset}'); runVerify()")
@@ -106,6 +106,31 @@ def main():
             evaluate("sendConfirm(true)")
             assert evaluate("document.querySelector('#ordersBody tr').cells[2].innerText") == "15"
             print("Tanglish comparison and approved update passed")
+            call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            wait_for(lambda: evaluate("document.querySelector('#list tr') !== null"))
+            for width, height, name in [(1440, 1000, "business"), (390, 844, "business-mobile")]:
+                call("Emulation.setDeviceMetricsOverride", {"width":width,"height":height,"deviceScaleFactor":1,"mobile":False})
+                assert evaluate("document.documentElement.scrollWidth <= innerWidth")
+                shot = call("Page.captureScreenshot", {"format":"png","captureBeyondViewport":True})
+                (OUT / f"{name}.png").write_bytes(base64.b64decode(shot["data"]))
+                evaluate("document.querySelector('[data-say]').click()")
+                wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('pending orders')"))
+                evaluate("document.querySelector('#add').click()")
+                doc = call("DOM.getDocument")["root"]["nodeId"]
+                pdf = call("DOM.querySelector", {"nodeId":doc,"selector":"#pdf"})["nodeId"]
+                call("DOM.setFileInputFiles",{"nodeId":pdf,"files":[str(ROOT/"data/fixtures/tiruppur_po_B17.pdf")]})
+                wait_for(lambda: evaluate("document.querySelector('#headline').textContent.includes('purchase order')"))
+                evaluate("document.querySelector('#buttons button:last-of-type').previousElementSibling.click()")
+                wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('Declined')"))
+                for phrase, expected in [("Dispatch 500 pieces for B17","blocked"),("Do not dispatch 5 pieces for B17","negative"),("B17 order-la 15 pieces dispatch pannunga","will remain")]:
+                    evaluate(f"document.querySelector('#input').value='{phrase}';document.querySelector('form').requestSubmit()")
+                    wait_for(lambda: evaluate(f"document.querySelector('#answer').textContent.includes('{expected}')"))
+                evaluate("document.querySelector('#buttons button').click()")
+                wait_for(lambda: evaluate("document.querySelector('#activity small')?.textContent") == ("Receipt #1" if width==1440 else "Receipt #2"))
+                evaluate("document.querySelector('#activity button').click()")
+                wait_for(lambda: evaluate("document.querySelector('#answer').textContent.startsWith('Hello')"))
+                assert evaluate("document.querySelector('#answer').textContent").find("145 pieces" if width==1440 else "130 pieces")>=0
+                print(name,"query, PO review, decline, limit, negative, approved dispatch, buyer preview passed")
             ws.close()
         finally:
             if browser:

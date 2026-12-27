@@ -36,6 +36,7 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from meisol.business import Desk, DeskError
 from meisol.config import SarvamConfig  # noqa: E402
 from meisol.doc_dictate import compare_with_dictate  # noqa: E402
 from meisol.intent import extract_intent  # noqa: E402
@@ -58,7 +59,7 @@ RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "15"))
 CONFIRM_TTL_SECONDS = int(os.environ.get("CONFIRM_TTL_SECONDS", "120"))
 MAX_GLOBAL_LIVE_CALLS = int(os.environ.get("MAX_GLOBAL_LIVE_CALLS", "100"))
 MAX_CONCURRENT_LIVE_CALLS = int(os.environ.get("MAX_CONCURRENT_LIVE_CALLS", "3"))
-DEMO_MODE = os.environ.get("DEMO_MODE", "false").lower() in ("1", "true", "yes")
+DEMO_MODE = os.environ.get("DEMO_MODE", "true").lower() in ("1", "true", "yes")
 AUDIO_RETENTION_SECONDS = 600
 
 _SAFE_SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
@@ -84,6 +85,7 @@ PO_CONTEXT = _load_po_context()
 @dataclass
 class SessionState:
     session_id: str
+    desk: Desk = field(default_factory=Desk)
     store: SimulatedOrderStore = field(default_factory=SimulatedOrderStore)
     pending_confirmation: SessionBoundConfirmation | None = None
     pending_created_at: float = 0.0
@@ -305,8 +307,16 @@ class InspectorHandler(BaseHTTPRequestHandler):
             )
             return
 
-        if path in ("/", "/index.html"):
-            html = INDEX_HTML.read_bytes()
+        if path == "/sample.pdf":
+            pdf = PO_JSON_PATH.with_name("tiruppur_po_B17.pdf").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type","application/pdf")
+            self.send_header("Content-Disposition",'attachment; filename="B17.pdf"')
+            self.end_headers()
+            self.wfile.write(pdf)
+            return
+        if path in ("/", "/index.html", "/lab"):
+            html = (INDEX_HTML if path == "/lab" else INDEX_HTML.with_name("business.html")).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(html)))
@@ -387,6 +397,69 @@ class InspectorHandler(BaseHTTPRequestHandler):
 
         self._send_json({"error": "Not found"}, 404)
 
+    def _business(self, sess, body):
+        from meisol.business import extract_po, validate_po
+        op = self.path.split("/")[-1]
+        try:
+            if op == "po":
+                fixture = PO_JSON_PATH.with_name("tiruppur_po_B17.pdf")
+                cached = body.get("cached") is True
+                pdf = fixture.read_bytes() if cached else base64.b64decode(body.get("pdf",""),validate=True)
+                if not 16 <= len(pdf) <= MAX_AUDIO_UPLOAD_BYTES or not pdf.startswith(b"%PDF-") or b"%%EOF" not in pdf[-1024:]:
+                    raise DeskError("Choose a valid PDF up to 2 MB.")
+                if pdf == fixture.read_bytes():
+                    body = validate_po({**PO_CONTEXT["extracted_fields"],"customer":"MeiSol Demo Retail"})
+                    body["origin"] = "Cached demo PDF"
+                else:
+                    ok,status,msg = self._guard_live_api(12)
+                    if not ok:
+                        self._send_json({"error":msg+" Try the sample PDF."},status)
+                        return
+                    from sarvamai import SarvamAI
+                    with _LIVE_SEM:
+                        cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
+                        body = extract_po(SarvamAI(api_subscription_key=cfg.api_key,timeout=10),pdf)
+                    body["origin"] = "Document AI • check against original"
+            elif op == "speech":
+                lang = body.get("lang")
+                if lang not in ("en-IN","ta-IN","hi-IN","te-IN","kn-IN","ml-IN"):
+                    raise DeskError("Select a supported language.")
+                with _LOCK:
+                    text = sess.desk.speech
+                if not text or text != body.get("text"):
+                    raise DeskError("Please request the current receipt again.")
+                ok,status,msg = self._guard_live_api(1 if lang=="en-IN" else 2)
+                if not ok:
+                    self._send_json({"error":msg},status)
+                    return
+                with _LIVE_SEM, tempfile.TemporaryDirectory() as folder:
+                    cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
+                    if lang != "en-IN":
+                        tr = translate_confirmation(text,cfg,target_language_code=lang)
+                        if tr.missing_tokens or re.findall(r"[A-Z]*[0-9]+",text) != re.findall(r"[A-Z]*[0-9]+",tr.translated_text):
+                            raise DeskError("Translated order details could not be verified. Use English.")
+                        text = tr.translated_text
+                    path = Path(folder)/"note.wav"
+                    synthesize_confirmation(text,cfg,output_path=path,language_code=lang)
+                    audio = base64.b64encode(path.read_bytes()).decode()
+                self._send_json({"text":text,"audio":audio})
+                return
+            elif op not in ("state","command","decision","note"):
+                raise DeskError("Unknown operation.")
+            with _LOCK:
+                data = sess.desk.operate(op,body,sess.session_id,CONFIRM_TTL_SECONDS)
+                if op != "state":
+                    sess.desk.speech = data["message"]
+                data = json.loads(json.dumps(data))
+            self._send_json(data)
+        except (ValueError,TypeError) as exc:
+            # Never forward SDK payloads, URLs or document content.
+            safe = str(exc) if isinstance(exc, DeskError) else "Check the file or request and try again."
+            self._send_json({"error":safe},400)
+        except Exception:
+            self._send_json({"error":"Service unavailable. Try the sample order or type an instruction."},502)
+
+
     def do_POST(self) -> None:  # noqa: N802
         _prune_old_audio()
         raw_length = self.headers.get("Content-Length", "0")
@@ -396,7 +469,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
         length = int(raw_length)
         limit = (
             int(MAX_AUDIO_UPLOAD_BYTES * 1.4) + 1024
-            if self.path == "/api/transcribe_upload"
+            if self.path in ("/api/transcribe_upload","/desk/po")
             else MAX_JSON_BYTES
         )
         if length > limit:
@@ -414,6 +487,9 @@ class InspectorHandler(BaseHTTPRequestHandler):
         sess = self._require_session(body)
         if sess is None:
             return
+
+        if self.path.startswith("/desk/"):
+            return self._business(sess,body)
 
         if self.path == "/api/verify":
             payload = body.get("proposed_action", {})
