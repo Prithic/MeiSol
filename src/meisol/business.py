@@ -22,7 +22,7 @@ SCHEMA = {
 }
 
 _PENDING_RE = re.compile(
-    r"pending|outstanding|remaining|status|நிலுவை|பார்க்க|enna\s+orders|बाकी|baki|పెండింగ్|ಬಾಕಿ|ബാക്കി",
+    r"pending|outstanding|remaining|remain|left|evlo|how\s+many|status|நிலுவை|மீதி|பார்க்க|enna\s+orders|बाकी|baki|పెండింగ్|ಬಾಕಿ|ബാക്കി",
     re.IGNORECASE,
 )
 
@@ -34,9 +34,13 @@ _NEGATION_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Explicit contrastive correction: "Dispatch 15 pieces, not 50, for B17"
-_CONTRASTIVE_NOT_RE = re.compile(
-    r",\s*not\s+\d+(?:\.\d+)?(?:\s*(?:pieces?|pcs|units?|boxes?|packs?|பீஸ்|पीस))?\s*,?",
+# Leading ("Not 50, send 15...") or trailing (", not 50") contrastive corrections.
+_LEADING_CONTRAST_RE = re.compile(
+    r"^\s*not\s+\d+(?:\.\d+)?(?:\s*(?:pieces?|pcs|பீஸ்|पीस))?\s*[,;]\s*",
+    re.IGNORECASE,
+)
+_TRAILING_CONTRAST_RE = re.compile(
+    r",\s*not\s+\d+(?:\.\d+)?(?:\s*(?:pieces?|pcs|பீஸ்|पीस))?\s*,?",
     re.IGNORECASE,
 )
 
@@ -46,13 +50,15 @@ _DISPATCH_VERB_RE = re.compile(
     re.IGNORECASE,
 )
 
+_CONTEXT_REF_RE = re.compile(
+    r"(?:\b(?:athula|adhula|athil|from\s+that|from\s+it|that\s+order|same\s+order|usme\s+se|isme\s+se)\b"
+    r"|அதுல|அதில்|उसमें\s*से)",
+    re.IGNORECASE,
+)
+
 _ORDER_ID_RE = re.compile(r"\b([A-Za-z]{1,4})-?([0-9]{1,6})\b")
 _DISALLOWED_UNIT_RE = re.compile(
     r"(?<![A-Za-z0-9.\-])\d+(?:\.\d+)?\s*(?:box(?:es)?|packs?|packets?|cartons?|bundles?|dozens?|kg|g|grams?|litres?|liters?)\b",
-    re.IGNORECASE,
-)
-_QTY_WITH_UNIT_RE = re.compile(
-    r"(?<![A-Za-z0-9.\-])(-?\d+(?:\.\d+)?)\s*(?:pieces?|pcs|பீஸ்|पीस)\b",
     re.IGNORECASE,
 )
 _BARE_QTY_RE = re.compile(r"(?<![A-Za-z0-9.\-])(-?\d+(?:\.\d+)?)(?![A-Za-z0-9])")
@@ -94,18 +100,42 @@ def extract_po(client, pdf):
     raise DeskError("Extraction incomplete. Review the PDF and try again.")
 
 
-def _parse_dispatch_command(text: str) -> tuple[str, int, str | None] | str:
+def _extract_order_ids(text: str) -> tuple[list[str], str]:
+    ids_found: list[str] = []
+    scrubbed = text
+    for m in _ORDER_ID_RE.finditer(text):
+        prefix = m.group(1).upper()
+        if prefix in ("RS", "INR", "NO", "PCS"):
+            continue
+        code = f"{prefix}{m.group(2)}"
+        if code not in ids_found:
+            ids_found.append(code)
+        scrubbed = scrubbed.replace(m.group(0), " ")
+    return ids_found, scrubbed
+
+
+def _parse_dispatch_command(
+    text: str,
+    *,
+    active_order: str | None = None,
+) -> tuple[str, int, str | None, bool] | str:
     """Parse a constrained multilingual dispatch instruction deterministically.
 
-    Returns `(code, qty, rejected_note)` on an unambiguous dispatch request, or
-    an operator-safe error/clarification string when ambiguous or unsupported.
+    Returns `(code, qty, rejected_note, used_context)` on an unambiguous request,
+    or an operator-safe message when negated, ambiguous, or unsupported.
     """
     rejected_note = None
     active_text = text
-    contrast = _CONTRASTIVE_NOT_RE.search(text)
-    if contrast:
-        rejected_note = contrast.group(0).strip(" ,")
-        active_text = _CONTRASTIVE_NOT_RE.sub(" ", text)
+
+    lead = _LEADING_CONTRAST_RE.search(active_text)
+    if lead:
+        rejected_note = lead.group(0).strip(" ,;")
+        active_text = _LEADING_CONTRAST_RE.sub("", active_text, count=1)
+    else:
+        trail = _TRAILING_CONTRAST_RE.search(active_text)
+        if trail:
+            rejected_note = trail.group(0).strip(" ,;")
+            active_text = _TRAILING_CONTRAST_RE.sub(" ", active_text, count=1)
 
     if _NEGATION_RE.search(active_text):
         return "No dispatch. The instruction was negative."
@@ -116,26 +146,21 @@ def _parse_dispatch_command(text: str) -> tuple[str, int, str | None] | str:
     if _DISALLOWED_UNIT_RE.search(active_text):
         return "Unit mismatch: orders are tracked in pieces only. Please specify the quantity in pieces."
 
-    # Extract order IDs (e.g. B17, B-17) and strip them before scanning quantities.
-    ids_found: list[str] = []
-    scrubbed = active_text
-    for m in _ORDER_ID_RE.finditer(active_text):
-        prefix = m.group(1).upper()
-        if prefix in ("RS", "INR", "NO", "PCS"):
-            continue
-        code = f"{prefix}{m.group(2)}"
-        if code not in ids_found:
-            ids_found.append(code)
-        scrubbed = scrubbed.replace(m.group(0), " ")
-
+    ids_found, scrubbed = _extract_order_ids(active_text)
+    used_context = False
     if len(ids_found) > 1:
         return f"Multiple orders mentioned ({', '.join(ids_found)}). Please specify one order ID."
     if not ids_found:
-        return 'Please include one order ID, for example “Dispatch 15 pieces for B17”.'
+        if _CONTEXT_REF_RE.search(active_text) or rejected_note is not None:
+            if active_order:
+                ids_found = [active_order]
+                used_context = True
+            else:
+                return "No active order selected. Please specify the order ID (for example, B17)."
+        else:
+            return 'Please include one order ID, for example “Dispatch 15 pieces for B17”.'
 
-    # Extract all numeric quantities remaining after stripping order IDs.
     raw_qtys = [m.group(1) for m in _BARE_QTY_RE.finditer(scrubbed)]
-
     if len(raw_qtys) > 1:
         return f"Multiple quantities mentioned ({', '.join(raw_qtys)}). Please specify one quantity."
     if not raw_qtys:
@@ -148,7 +173,7 @@ def _parse_dispatch_command(text: str) -> tuple[str, int, str | None] | str:
     if not 1 <= qty <= 999999:
         return "Quantity must be between 1 and 999,999 pieces."
 
-    return ids_found[0], qty, rejected_note
+    return ids_found[0], qty, rejected_note, used_context
 
 
 @dataclass
@@ -163,6 +188,7 @@ class Desk:
     history: list = field(default_factory=list)
     version: int = 0
     pending: dict | None = None
+    active_order: str | None = None
     speech: str = ""
 
     def view(self, message=""):
@@ -171,6 +197,7 @@ class Desk:
             orders=self.orders,
             history=self.history,
             version=self.version,
+            active_order=self.active_order,
             review=self.pending,
             message=message,
         )
@@ -185,6 +212,7 @@ class Desk:
             "simulated_only": True,
             "confidential_data_included": False,
             "state_version": self.version,
+            "active_order": self.active_order,
             "orders": self.orders,
             "receipts": self.history,
         }
@@ -216,10 +244,12 @@ class Desk:
                 remaining = order["total"] - order["sent"]
                 msg = f'Order {code}: {p["qty"]} pieces dispatched. {remaining} pieces remaining.'
                 detail = f'{before_sent}/{order["total"]} → {order["sent"]}/{order["total"]}'
+                self.active_order = code
             else:
                 self.orders[code] = p["record"]
                 msg = f'Purchase order {code} saved for {p["record"]["total"]} pieces.'
                 detail = f'{p["record"]["sent"]}/{p["record"]["total"]} authorized'
+                self.active_order = code
             self.version += 1
             self.history.insert(
                 0, dict(text=msg, detail=detail, kind=p["kind"], version=self.version, code=code)
@@ -245,6 +275,7 @@ class Desk:
                 sent=old.get("sent", 0),
                 item=old.get("item", "Pieces"),
             )
+            self.active_order = code
             return self.stage(
                 dict(
                     kind="po",
@@ -257,16 +288,31 @@ class Desk:
         if not isinstance(text, str) or not 1 <= len(text.strip()) <= 300:
             raise DeskError("Enter a short order instruction.")
         text = text.strip().rstrip(".?!।").strip()
+
         if _PENDING_RE.search(text) and not _DISPATCH_VERB_RE.search(text):
+            ids_in_q, _ = _extract_order_ids(text)
+            if len(ids_in_q) == 1:
+                code = ids_in_q[0]
+                if code not in self.orders:
+                    return self.view("Order not found. Review its purchase order first.")
+                o = self.orders[code]
+                left = o["total"] - o["sent"]
+                self.active_order = code
+                return self.view(
+                    f'Order {code} ({o["customer"]}): {o["sent"]} of {o["total"]} dispatched, {left} pieces remaining.'
+                )
+            # Multi-order query does not pick a single active order.
+            self.active_order = None
             rows = [f'{k}, {v["total"]-v["sent"]} pieces' for k, v in self.orders.items() if v["sent"] < v["total"]]
             return self.view(f"{len(rows)} pending orders. " + ". ".join(rows))
 
-        parsed = _parse_dispatch_command(text)
+        parsed = _parse_dispatch_command(text, active_order=self.active_order)
         if isinstance(parsed, str):
             return self.view(parsed)
-        code, qty, rejected_note = parsed
+        code, qty, rejected_note, used_context = parsed
         if code not in self.orders:
             return self.view("Order not found. Review its purchase order first.")
+        self.active_order = code
         instruction = f"Dispatch {qty} pieces for order {code}."
         action = ProposedAction("dispatch_order", identifier=code, quantity=Decimal(qty))
         verdict = verify_action(instruction, action)
@@ -276,7 +322,12 @@ class Desk:
         left = order["total"] - order["sent"]
         if qty > left:
             return self.view(f"Dispatch blocked. Only {left} pieces remain on {code}. No changes made.")
-        extra = f" (Ignored rejected value: {rejected_note}.)" if rejected_note else ""
+        notes = []
+        if used_context:
+            notes.append(f"from active order {code}")
+        if rejected_note:
+            notes.append(f"ignored: {rejected_note}")
+        extra = f" ({'; '.join(notes)})" if notes else ""
         return self.stage(
             dict(
                 kind="dispatch",
