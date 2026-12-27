@@ -109,12 +109,12 @@ iframe{width:100%;border:1px solid var(--line);height:84vh;margin:16px 0;border-
 <div class="samples">
   <button data-say="Innaiku enna orders pending irukku?">Pending orders</button>
   <button data-say="B17-la evlo pieces remaining irukku?">B17 remaining?</button>
-  <button data-say="Athula 15 pieces dispatch pannunga">Follow-up: dispatch 15</button>
+  <button id="follow" hidden data-say="Athula 15 pieces dispatch pannunga">Dispatch 15 from selected order</button>
   <button data-say="B17 ஆர்டர் அனுப்பாதீங்க">Block negation (Tamil)</button>
   <button data-say="Dispatch 500 pieces for B17">Test 200-pc limit</button>
   <label class="btn">Upload audio<input class="file" id="sound" type="file" accept="audio/*"></label>
 </div>
-<div class="lang-hint" id="langHint">Verified commands: English, Tamil, Tanglish, Hindi &amp; Hinglish · Negations &amp; over-limit dispatches are always blocked.</div>
+<div class="lang-hint" id="langHint">Start with “B17 remaining?” to select an order. Only supported phrases can be reviewed. Check the transcript before approval.</div>
 <div class="lang-hint" id="activeCtx" hidden></div>
 </div></div></section>
 <div id="status" role="status" aria-live="polite"></div>
@@ -134,15 +134,9 @@ iframe{width:100%;border:1px solid var(--line);height:84vh;margin:16px 0;border-
 const el=id=>document.getElementById(id), statusText=t=>el('status').textContent=t;
 document.querySelector('.wave').innerHTML=Array.from({length:72},(_,i)=>'<i style="height:'+Math.round(4+24*Math.abs(Math.sin(i*1.67)*Math.cos(i/7)))+'px"></i>').join('');
 window.speechSynthesis?.getVoices();
-const LANG_NOTES={
- 'en-IN':'English: verified commands, PO checks & explicit approval.',
- 'ta-IN':'Tamil & Tanglish: verified commands, negation blocking & live Mayura/Bulbul read-back.',
- 'hi-IN':'Hindi & Hinglish: verified commands, negation blocking & live Mayura/Bulbul read-back.',
- 'te-IN':'Telugu: negation blocking & live translated read-back; native dispatch commands in progress.',
- 'kn-IN':'Kannada: negation blocking & live translated read-back; native dispatch commands in progress.',
- 'ml-IN':'Malayalam: negation blocking & live translated read-back; native dispatch commands in progress.'
+el('lang').onchange=()=>{
+ el('langHint').textContent=live?'Selected language for transcription and spoken review. Command patterns are limited.':'Device recognition depends on installed speech packs. No live Sarvam inference. English read-back only.';
 };
-el('lang').onchange=()=>el('langHint').textContent=LANG_NOTES[el('lang').value]||'';
 let sid,live=false,busy=false,latest='',revision=0,recording,url;
 function tab(hood){
  el('desk').hidden=hood;el('hood').hidden=!hood;el('home').setAttribute('aria-pressed',!hood);el('tech').setAttribute('aria-pressed',hood);
@@ -151,7 +145,13 @@ function tab(hood){
 el('home').onclick=()=>tab(false);el('tech').onclick=()=>tab(true);
 async function api(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-MeiSol-Session':sid},body:JSON.stringify(data)});
- const d=await res.json();if(!res.ok)throw Error(res.status===401?'Session expired. Reload to start a new demo.':d.error||'Try again.');return d
+ const d=await res.json();
+ if(res.status===401){
+  clear();const fresh=await(await fetch('/api/session')).json();sid=fresh.session_id;
+  render(await (await fetch('/desk/state',{method:'POST',headers:{'X-MeiSol-Session':sid},body:'{}'})).json());
+  throw Error('Session expired. A fresh demo was opened. Nothing was replayed. Review the new orders first.');
+ }
+ if(!res.ok)throw Error(res.status===401?'Session expired. Reload to start a new demo.':d.error||'Try again.');return d
 }
 function node(parent,tag,text,cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
 function button(parent,label,fn,cls=''){const n=node(parent,'button',label,cls);n.onclick=fn;return n}
@@ -169,6 +169,7 @@ function render(d){
  el('kpiRemaining').textContent=totalRem+' pcs';
  el('kpiSent').textContent=totalSent+' pcs';
  el('kpiReceipts').textContent=d.history.length;
+ el('follow').hidden=!d.active_order;el('follow').textContent='Dispatch 15 from '+d.active_order;
  const ctx=el('activeCtx');if(d.active_order){ctx.hidden=false;ctx.textContent='Active order context: '+d.active_order+' (contextual follow-ups like “Athula 15 pieces dispatch pannunga” apply to '+d.active_order+')'}else{ctx.hidden=true;ctx.textContent=''}
  const list=el('list');list.replaceChildren();
  for(const [code,o] of rows){
@@ -189,7 +190,12 @@ function render(d){
  if(!d.message)return;
  latest=d.message;const p=d.review;el('reply').hidden=false;el('reply').classList.toggle('warn',/blocked|negative|not found|Please give|Multiple|must be/i.test(latest));
  el('headline').textContent=p?(p.kind==='po'?'Review purchase order':'Verified Voice Receipt · Awaiting approval'):d.note?'Buyer update · Preview only (not sent)':'Order desk update';
- el('answer').textContent=latest;const buttons=el('buttons');buttons.replaceChildren();
+ el('answer').textContent=latest;
+ if(p?.transcript){
+  node(el('answer'),'small','Original instruction: “'+p.transcript+'”').style.display='block';
+  node(el('answer'),'small',p.policy).style.display='block';
+ }
+ const buttons=el('buttons');buttons.replaceChildren();
  if(p)for(const ok of [true,false])button(buttons,ok?(p.kind==='po'?'Save purchase order':'Approve dispatch'):'Decline',()=>run('decision',{token:p.token,approve:ok}),ok?'primary':'');
  button(buttons,live?'Generate voice':'Listen on device',speak);
  if(d.note)button(buttons,'Copy text',async()=>{try{await navigator.clipboard.writeText(latest);statusText('Copied buyer preview text.')}catch{statusText('Select and copy the buyer update above.')}});
@@ -215,6 +221,7 @@ async function speak(){
  if(url)URL.revokeObjectURL(url);url='data:audio/wav;base64,'+d.audio;
  node(player,'p',d.text);const a=node(player,'audio','');a.controls=true;a.src=url;const link=node(player,'a','Download WAV');link.href=url;link.download='MeiSol-note.wav';statusText('Public Bulbul v3 voice · Preview only (not sent)');a.play().catch(()=>{statusText('Public Bulbul v3 WAV ready below — press Play to listen.')});return}
  if(!window.speechSynthesis)throw Error('Device speech unavailable. Read the receipt text above.');
+ if(lang!=='en-IN')throw Error('Offline receipts are in English. Select English for local playback or read the receipt.');
  const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('en'));
  if(!voice)throw Error('Offline demo · No local English voice installed. Read the receipt text above.');
  const u=new SpeechSynthesisUtterance(text);u.voice=voice;u.lang=voice.lang;u.onerror=()=>statusText('Device speech unavailable. Read the receipt text above.');speechSynthesis.cancel();speechSynthesis.speak(u);statusText('Offline demo · Local browser voice (live Sarvam TTS requires live mode)')
@@ -250,5 +257,5 @@ el('mic').onclick=async()=>{
  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});const r=new MediaRecorder(stream),chunks=[];recording=r;r.ondataavailable=e=>chunks.push(e.data);r.onstop=()=>{stream.getTracks().forEach(t=>t.stop());recording=null;el('ask').textContent='Speak or type an instruction';el('mic').classList.remove('on');audio(new Blob(chunks,{type:r.mimeType}))};r.start();el('ask').textContent='Listening… tap again to stop';el('mic').classList.add('on');setTimeout(()=>{if(r.state==='recording')r.stop()},15000)}
  catch{stream?.getTracks().forEach(t=>t.stop());recording=null;statusText('Microphone unavailable or permission denied. Type your instruction instead.')}
 };
-(async()=>{const d=await(await fetch('/api/session')).json();sid=d.session_id;live=!d.demo_mode&&d.live_key_configured;el('mode').textContent=live?'Live · Simulation':'Offline demo';el('mode').classList.toggle('live',live);el('policy').textContent=live?'PDF up to 2 MB. Uploading sends the document to Sarvam Document AI. Use fictional data only.':'Offline demo · Choose the sample PDF or use its cached extraction. Fresh PDF extraction requires live mode.';await run('state',{})})().catch(()=>statusText('Unable to start. Reload to reconnect.'));
+(async()=>{const d=await(await fetch('/api/session')).json();sid=d.session_id;live=!d.demo_mode&&d.live_key_configured;el('mode').textContent=live?'Live Sarvam · Simulation':'Offline demo · No Sarvam calls';el('mode').classList.toggle('live',live);el('policy').textContent=live?'PDF up to 2 MB. Uploading sends the document to Sarvam Document AI. Use fictional data only.':'Offline demo · Choose the sample PDF or use its cached extraction. Fresh PDF extraction requires live mode.';await run('state',{})})().catch(()=>statusText('Unable to start. Reload to reconnect.'));
 </script></body></html>

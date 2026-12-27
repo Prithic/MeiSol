@@ -55,6 +55,8 @@ PRIVATE_AUDIO_DIR = REPO_ROOT / "reports" / "private"
 MAX_JSON_BYTES = 65_536
 MAX_AUDIO_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB
 MAX_SESSIONS = 100
+SESSION_IDLE_SECONDS = 1800
+MAX_RATE_KEYS = 1024
 RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "15"))
 CONFIRM_TTL_SECONDS = int(os.environ.get("CONFIRM_TTL_SECONDS", "120"))
 MAX_GLOBAL_LIVE_CALLS = int(os.environ.get("MAX_GLOBAL_LIVE_CALLS", "100"))
@@ -85,6 +87,8 @@ PO_CONTEXT = _load_po_context()
 @dataclass
 class SessionState:
     session_id: str
+    touched: float = field(default_factory=time.monotonic)
+    desk_lock: threading.Lock = field(default_factory=threading.Lock)
     desk: Desk = field(default_factory=Desk)
     store: SimulatedOrderStore = field(default_factory=SimulatedOrderStore)
     pending_confirmation: SessionBoundConfirmation | None = None
@@ -109,6 +113,12 @@ def _prune_old_audio() -> None:
 def _check_rate_limit(ip: str) -> bool:
     now = time.monotonic()
     with _LOCK:
+        if ip not in _IP_HITS and len(_IP_HITS) >= MAX_RATE_KEYS:
+            for key, times in list(_IP_HITS.items()):
+                if not times or now - times[-1] >= 60:
+                    del _IP_HITS[key]
+            if len(_IP_HITS) >= MAX_RATE_KEYS:
+                return False
         hits = [t for t in _IP_HITS.get(ip, []) if now - t < 60.0]
         if len(hits) >= RATE_LIMIT_PER_MIN:
             _IP_HITS[ip] = hits
@@ -141,9 +151,14 @@ def _live_key_available() -> bool:
 
 def _get_or_create_session(session_id: str | None) -> SessionState:
     with _LOCK:
+        now = time.monotonic()
+        for key, state in list(_SESSIONS.items()):
+            if now - state.touched >= SESSION_IDLE_SECONDS:
+                del _SESSIONS[key]
         if session_id is not None:
             if session_id not in _SESSIONS:
                 raise KeyError("Unknown session")
+            _SESSIONS[session_id].touched = now
             _SESSIONS.move_to_end(session_id)
             return _SESSIONS[session_id]
         sid = f"ms-{secrets.token_urlsafe(24)}"
@@ -245,7 +260,44 @@ def _append_receipt(
     return receipt
 
 
+def check_pdf(pdf):
+    if not 16 <= len(pdf) <= MAX_AUDIO_UPLOAD_BYTES or not pdf.startswith(b"%PDF-") or b"%%EOF" not in pdf[-1024:]:
+        raise DeskError("Choose a valid PDF up to 2 MB.")
+    if not re.match(rb"%PDF-[12]\.\d", pdf) or b"startxref" not in pdf or b"/Encrypt" in pdf:
+        raise DeskError("Use an unencrypted purchase order PDF.")
+
+
+def valid_audio(data, ext):
+    if ext == "webm":
+        return data.startswith(b"\x1aE\xdf\xa3") and b"webm" in data[:128] and b"A_OPUS" in data
+    if ext != "wav":
+        return False
+    import io
+    import wave
+    import struct
+    try:
+        with wave.open(io.BytesIO(data)) as audio:
+            frames = audio.getnframes()
+            if audio.getsampwidth() != 2 or not 0.1 <= frames / audio.getframerate() <= 30:
+                return False
+            raw = audio.readframes(frames)
+            return len(raw) == frames * audio.getnchannels() * 2 and any(raw)
+    except (ValueError, EOFError, wave.Error, struct.error, ZeroDivisionError):
+        return False
+
+
 class InspectorHandler(BaseHTTPRequestHandler):
+    timeout = 15
+
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         return
 
@@ -359,9 +411,8 @@ class InspectorHandler(BaseHTTPRequestHandler):
             sess = self._require_session()
             if sess is None:
                 return
-            with _LOCK:
-                payload = sess.desk.export_receipts()
-            raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+            with sess.desk_lock:
+                raw = json.dumps(sess.desk.export_receipts(), ensure_ascii=False, indent=2).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Disposition", 'attachment; filename="meisol_business_receipts.json"')
@@ -420,8 +471,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                 fixture = PO_JSON_PATH.with_name("tiruppur_po_B17.pdf")
                 cached = body.get("cached") is True
                 pdf = fixture.read_bytes() if cached else base64.b64decode(body.get("pdf",""),validate=True)
-                if not 16 <= len(pdf) <= MAX_AUDIO_UPLOAD_BYTES or not pdf.startswith(b"%PDF-") or b"%%EOF" not in pdf[-1024:]:
-                    raise DeskError("Choose a valid PDF up to 2 MB.")
+                check_pdf(pdf)
                 if pdf == fixture.read_bytes():
                     body = validate_po({**PO_CONTEXT["extracted_fields"],"customer":"MeiSol Demo Retail"})
                     body["origin"] = "Cached demo PDF"
@@ -439,7 +489,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                 lang = body.get("lang")
                 if lang not in ("en-IN","ta-IN","hi-IN","te-IN","kn-IN","ml-IN"):
                     raise DeskError("Select a supported language.")
-                with _LOCK:
+                with sess.desk_lock:
                     text = sess.desk.speech
                 if not text or text != body.get("text"):
                     raise DeskError("Please request the current receipt again.")
@@ -461,7 +511,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                 return
             elif op not in ("state","command","decision","note"):
                 raise DeskError("Unknown operation.")
-            with _LOCK:
+            with sess.desk_lock:
                 data = sess.desk.operate(op,body,sess.session_id,CONFIRM_TTL_SECONDS)
                 if op != "state":
                     sess.desk.speech = data["message"]
@@ -557,6 +607,9 @@ class InspectorHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": "Audio exceeds 2 MB limit."}, 413)
                 return
 
+            if not valid_audio(audio_bytes, ext):
+                self._send_json({"error": "Use non-silent PCM16 WAV or WebM Opus audio."}, 400)
+                return
             tmp_path: Path | None = None
             with _LIVE_SEM:
                 try:

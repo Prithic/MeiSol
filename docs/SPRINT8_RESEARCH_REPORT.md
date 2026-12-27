@@ -16,11 +16,11 @@ No large datasets were downloaded and no benchmark numbers were fabricated.
 
 ## 2. Human Research Methodology Update
 - Upgraded `scripts/analyze_listening.py` to accept `--keys arm_0/key.json arm_1/key.json` so **both counterbalanced arms** are merged in a single run, with duplicate clip-key detection and `unmatched_clips` reporting.
-- Existing Experiment A (10 pairs: `bulbul:v3` vs Sarvam's latest TTS model) and Experiment B (16 English clips + 16 controlled Tamil/Tanglish `pace=1.0`, temperature-varied clips) remain preserved strictly inside git-ignored `reports/private/preview_study/`.
 - Zero human participant responses have been fabricated; confirm preview playback permissions before sharing any `participant/` folder.
 
 ## 3. Verified Live Findings (From Prior Runs — No New Unverified Claims)
 - **Odia (`od-IN`) pure-script negation flip** reproduced **2/2 trials** on `sarvam-105b` (mixed-script Mayura text correct; pure-Odia Saaras transcript flipped to `affirmative` and dropped `B`).
 - **Cross-script ID corruption** observed in `ta-IN` (`PO_17`), `hi-IN` (`order 17`), `ml-IN` (`B_17`), and `od-IN` (`17`).
 - **Document AI** verified live on two fictional PO PDFs (`tiruppur_po_B17.pdf` → `B17`/`200`; `madurai_po_B88.pdf` → `B88`/`350`).
-- **All 131+ tests** verify zero unsafe ledger mutations across rejected, negated, ambiguous, stale, duplicate, and cross-session actions.
+
+See the [current acceptance record](FINAL_ADVERSARIAL_REVIEW.md) for tested cases, consent requirements and limits.

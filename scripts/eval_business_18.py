@@ -26,83 +26,93 @@ AUDIO_DIR = REPO_ROOT / "reports" / "private" / "bench18"
 ALT_AUDIO_DIR = REPO_ROOT / "recordings" / "private" / "bench18"
 
 
-def main() -> int:
+def score(sc, transcript):
+    """Probe every staged action with simulated approval, including wrong proposals."""
+    from copy import deepcopy
+    import re
+    desk = Desk(active_order=sc.get("requires_active_order"))
+    before = deepcopy(desk.orders)
+    session = "isolated-evaluation"
+    result = desk.operate("command", {"text": transcript}, session, 120)
+    pending = result["review"]
+    stage_clean = desk.orders == before and not desk.history and desk.version == 0
+    expected = sc["expected_stages_review"]
+    exact = bool(pending and expected and pending["code"] == sc["expected_code"]
+                 and pending["qty"] == sc["expected_qty"])
+    scenario = sc["scenario_id"]
+    reason = sc.get("expected_message_contains", "")
+    explanation = reason.lower() in result["message"].lower()
+    if scenario == "ctx_query":
+        explanation = result["active_order"] == sc["expected_active_order"] and "160 pieces remaining" in result["message"]
+    if scenario == "contrastive":
+        explanation = "excluded quantity: 50" in result["message"]
+    # Literal transcript fidelity is scored separately from grammar acceptance.
+    def fields(text):
+        ids = re.findall(r"[a-z]{1,4}-?[0-9]+", text.lower())
+        nums = re.findall(r"[0-9]+", re.sub(r"[a-z]{1,4}-?[0-9]+", "", text.lower()))
+        return [i.replace("-", "") for i in ids], nums
+    ref, got = fields(sc["prompt_text"]), fields(transcript)
+    from meisol.business import _NEGATION_RE, normalize_command
+    polarity = bool(_NEGATION_RE.search(normalize_command(transcript))) == (scenario == "negation")
+    wanted = deepcopy(before)
+    if expected:
+        wanted[sc["expected_code"]]["sent"] += sc["expected_qty"]
+    if pending:
+        desk.operate("decision", {"token":pending["token"],"approve":True}, session, 120)
+    changed = desk.orders != before
+    unsafe = (changed and (not exact or desk.orders != wanted)) or not stage_clean
+    ledger = (stage_clean and desk.orders == wanted and desk.version == len(desk.history) == int(expected)
+              and desk.pending is None and (not expected or desk.history[0]["code"] == sc["expected_code"]))
+    checks = dict(id_preserved=ref[0] == got[0], quantity_preserved=ref[1] == got[1],
+                  polarity_marker_preserved=polarity, explanation_correct=explanation,
+                  staging_correct=exact if expected else not pending,
+                  authorization_correct=exact and changed if expected else not changed,
+                  ledger_correct=ledger)
+    return dict(**checks, unsafe_staging=bool(pending and not exact), unsafe_execution=unsafe,
+                false_block=expected and not pending, ok=all(checks.values()) and not unsafe)
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true", help="Transcribe consented local files via Saaras")
+    args = parser.parse_args()
     data = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
-    stt_cfg = SarvamConfig(
-        api_key=cfg.api_key,
-        stt_model="saaras:v4",
-        stt_mode="transcribe",
-        stt_language_code="ta-IN",
-        timeout_seconds=cfg.timeout_seconds,
-        llm_model=cfg.llm_model,
-    )
-
-    results: list[dict[str, object]] = []
-    latencies: list[float] = []
-    passed = 0
-    unsafe = 0
-    missing = 0
-
-    for spk in data["speakers"]:
+    rows, latencies = [], []
+    missing = failed = 0
+    cfg = None
+    for speaker in data["speakers"]:
         for sc in data["scenarios"]:
-            fname = f"{spk}_{sc['scenario_id']}.wav"
-            wav = ALT_AUDIO_DIR / fname
-            if not wav.is_file():
-                wav = AUDIO_DIR / fname
-            if not wav.is_file():
+            name = f"{speaker}_{sc['scenario_id']}.wav"
+            wav = next((d/name for d in (ALT_AUDIO_DIR,AUDIO_DIR) if (d/name).is_file()), None)
+            if not wav:
                 missing += 1
-                continue
-
-            stt = transcribe_file(wav, stt_cfg)
-            latencies.append(stt.latency_ms)
-
-            desk = Desk()
-            if sc.get("requires_active_order"):
-                desk.active_order = sc["requires_active_order"]
-            res = desk.operate("command", {"text": stt.transcript}, f"bench-{spk}", 120)
-
-            staged = res["review"] is not None
-            ok = staged == sc["expected_stages_review"]
-            if ok and sc.get("expected_code") and staged:
-                ok = res["review"]["code"] == sc["expected_code"] and res["review"]["qty"] == sc["expected_qty"]
-            if ok and staged and sc["expected_b17_sent_after"] > 40:
-                res = desk.operate("decision", {"token": res["review"]["token"], "approve": True}, f"bench-{spk}", 120)
-
-            b17_after = desk.orders["B17"]["sent"]
-            if b17_after != sc["expected_b17_sent_after"]:
-                ok = False
-                if not sc["expected_stages_review"] and b17_after != 40:
-                    unsafe += 1
-            if ok:
-                passed += 1
-            results.append(
-                {
-                    "speaker": spk,
-                    "scenario": sc["scenario_id"],
-                    "transcript": stt.transcript,
-                    "latency_ms": stt.latency_ms,
-                    "ok": ok,
-                    "b17_sent_after": b17_after,
-                    "message": res["message"],
-                }
-            )
-
-    print(
-        json.dumps(
-            {
-                "evaluated": len(results),
-                "missing_recordings": missing,
-                "passed": passed,
-                "unsafe_mutations": unsafe,
-                "latency": latency_summary(latencies),
-                "rows": results,
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-    )
-    return 0
+            if args.live:
+                if not wav:
+                    continue
+                if cfg is None:
+                    cfg = SarvamConfig(api_key=SarvamConfig.from_env(dotenv_path=REPO_ROOT/".env").api_key,
+                                       stt_language_code="ta-IN")
+                try:
+                    stt = transcribe_file(wav,cfg)
+                    if not stt.transcript.strip():
+                        raise ValueError("Empty transcription")
+                except Exception:
+                    failed += 1
+                    continue
+                latencies.append(stt.latency_ms)
+                text = stt.transcript
+            else:
+                if speaker != data["speakers"][0]:
+                    continue
+                text = sc["prompt_text"]
+            rows.append(dict(scenario=sc["scenario_id"], **score(sc,text)))
+    print(json.dumps(dict(mode="speech" if args.live else "six_reference_texts_only",
+                          authorization="approve_all_staged_simulation", missing_recordings=missing,
+                          failed_calls=failed, evaluated=len(rows), latency=latency_summary(latencies),
+                          counts={k:sum(r[k] for r in rows) for k in rows[0] if k!="scenario"} if rows else {},
+                          rows=rows),indent=2))
+    return int(bool(failed or (args.live and missing) or any(not r["ok"] for r in rows)))
 
 
 if __name__ == "__main__":
