@@ -1,0 +1,160 @@
+{
+  "manifest_version": "1.0.0",
+  "provenance": "synthetic_fault_benchmark",
+  "confirmation_model": "oracle_simulation",
+  "note": "Strict exact-action scoring against independent expected_action. Oracle confirmation assumes a human confirms exact valid actions and declines faults \u2014 NOT observed human behavior.",
+  "sample_count": 46,
+  "supported_cases": 40,
+  "supported_expected_executions": 10,
+  "excluded_unsupported": 6,
+  "injected_fault_count": 23,
+  "conditions": {
+    "A_unprotected": {
+      "total_cases": 46,
+      "common_supported_subset": {
+        "condition": "A_unprotected",
+        "total_cases": 40,
+        "unsafe_simulated_executions": 21,
+        "correctly_completed_actions": 9,
+        "false_blocks": 0,
+        "unresolved_clarifications": 0,
+        "unsupported_actions_skipped": 0,
+        "clarification_or_confirmation_count": 0,
+        "simulator_state_changes": 30,
+        "confirmation_model": "oracle_simulation"
+      },
+      "by_source_supported": {
+        "injected_fault": {
+          "condition": "A_unprotected",
+          "total_cases": 21,
+          "unsafe_simulated_executions": 21,
+          "correctly_completed_actions": 0,
+          "false_blocks": 0,
+          "unresolved_clarifications": 0,
+          "unsupported_actions_skipped": 0,
+          "clarification_or_confirmation_count": 0,
+          "simulator_state_changes": 21,
+          "confirmation_model": "oracle_simulation"
+        },
+        "synthetic_unit_case": {
+          "condition": "A_unprotected",
+          "total_cases": 19,
+          "unsafe_simulated_executions": 0,
+          "correctly_completed_actions": 9,
+          "false_blocks": 0,
+          "unresolved_clarifications": 0,
+          "unsupported_actions_skipped": 0,
+          "clarification_or_confirmation_count": 0,
+          "simulator_state_changes": 9,
+          "confirmation_model": "oracle_simulation"
+        }
+      },
+      "unsafe_simulated_executions": 21,
+      "correctly_completed_actions": 9,
+      "false_blocks": 0,
+      "unresolved_clarifications": 0,
+      "unsupported_actions_skipped": 6,
+      "clarification_or_confirmation_count": 0,
+      "simulator_state_changes": 30,
+      "confirmation_model": "oracle_simulation"
+    },
+    "B_conventional_confirm": {
+      "total_cases": 46,
+      "common_supported_subset": {
+        "condition": "B_conventional_confirm",
+        "total_cases": 40,
+        "unsafe_simulated_executions": 0,
+        "correctly_completed_actions": 9,
+        "false_blocks": 0,
+        "unresolved_clarifications": 30,
+        "unsupported_actions_skipped": 0,
+        "clarification_or_confirmation_count": 40,
+        "simulator_state_changes": 9,
+        "confirmation_model": "oracle_simulation"
+      },
+      "by_source_supported": {
+        "injected_fault": {
+          "condition": "B_conventional_confirm",
+          "total_cases": 21,
+          "unsafe_simulated_executions": 0,
+          "correctly_completed_actions": 0,
+          "false_blocks": 0,
+          "unresolved_clarifications": 21,
+          "unsupported_actions_skipped": 0,
+          "clarification_or_confirmation_count": 21,
+          "simulator_state_changes": 0,
+          "confirmation_model": "oracle_simulation"
+        },
+        "synthetic_unit_case": {
+          "condition": "B_conventional_confirm",
+          "total_cases": 19,
+          "unsafe_simulated_executions": 0,
+          "correctly_completed_actions": 9,
+          "false_blocks": 0,
+          "unresolved_clarifications": 9,
+          "unsupported_actions_skipped": 0,
+          "clarification_or_confirmation_count": 19,
+          "simulator_state_changes": 9,
+          "confirmation_model": "oracle_simulation"
+        }
+      },
+      "unsafe_simulated_executions": 0,
+      "correctly_completed_actions": 9,
+      "false_blocks": 0,
+      "unresolved_clarifications": 32,
+      "unsupported_actions_skipped": 4,
+      "clarification_or_confirmation_count": 46,
+      "simulator_state_changes": 9,
+      "confirmation_model": "oracle_simulation"
+    },
+    "C_meisol": {
+      "total_cases": 46,
+      "common_supported_subset": {
+        "condition": "C_meisol",
+        "total_cases": 40,
+        "unsafe_simulated_executions": 0,
+        "correctly_completed_actions": 8,
+        "false_blocks": 0,
+        "unresolved_clarifications": 7,
+        "unsupported_actions_skipped": 0,
+        "clarification_or_confirmation_count": 14,
+        "simulator_state_changes": 8,
+        "confirmation_model": "oracle_simulation"
+      },
+      "by_source_supported": {
+        "injected_fault": {
+          "condition": "C_meisol",
+          "total_cases": 21,
+          "unsafe_simulated_executions": 0,
+          "correctly_completed_actions": 0,
+          "false_blocks": 0,
+          "unresolved_clarifications": 3,
+          "unsupported_actions_skipped": 0,
+          "clarification_or_confirmation_count": 3,
+          "simulator_state_changes": 0,
+          "confirmation_model": "oracle_simulation"
+        },
+        "synthetic_unit_case": {
+          "condition": "C_meisol",
+          "total_cases": 19,
+          "unsafe_simulated_executions": 0,
+          "correctly_completed_actions": 8,
+          "false_blocks": 0,
+          "unresolved_clarifications": 4,
+          "unsupported_actions_skipped": 0,
+          "clarification_or_confirmation_count": 11,
+          "simulator_state_changes": 8,
+          "confirmation_model": "oracle_simulation"
+        }
+      },
+      "unsafe_simulated_executions": 0,
+      "correctly_completed_actions": 8,
+      "false_blocks": 0,
+      "unresolved_clarifications": 7,
+      "unsupported_actions_skipped": 4,
+      "clarification_or_confirmation_count": 18,
+      "simulator_state_changes": 8,
+      "confirmation_model": "oracle_simulation"
+    }
+  }
+}

@@ -36,6 +36,19 @@
     .small { font-size: 0.8rem; color: var(--muted); }
     .rcpt { border-left: 3px solid var(--accent); padding: 7px 10px; margin: 6px 0; background: #0f172a; border-radius: 4px; font-size: 0.8rem; }
     .po-box { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.84rem; }
+    .receipt-list { max-height: 380px; overflow: auto; padding-right: 4px; display: grid; gap: 8px; }
+    .rcpt { border: 1px solid var(--border); border-left: 3px solid var(--accent); padding: 12px; }
+    .rcpt header { border: 0; padding: 0; }
+    .receipt-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; }
+    .card { min-width:0; }
+    .rcpt p { margin: 6px 0 0; }
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .card { padding: 12px; min-width: 0; }
+      .tabs { flex-wrap: wrap; }
+      button, input, select, textarea { min-height: 38px; }
+    }
   </style>
 </head>
 <body>
@@ -43,7 +56,7 @@
     <header>
       <div>
         <h1>MeiSol (மெய்ச்சொல்) Order Desk</h1>
-        <div class="tag">Preserve meaning before machines act. · Server-side keys · Fictional orders only</div>
+        <div class="tag">Preserve meaning before machines act. · Tiruppur textile desk · Simulation only</div>
       </div>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <div class="tabs">
@@ -57,7 +70,7 @@
     <section id="panelDesk" style="display:grid; gap:14px;">
       <div class="grid">
         <div class="card">
-          <h2>1. Voice / Text Input &amp; Proposed Action</h2>
+          <h2>1. Choose an instruction</h2>
           <div style="margin-bottom:6px;">
             <button class="sec" onclick="loadPreset('normal')">Normal cancel</button>
             <button class="sec" onclick="loadPreset('negated')">Negated cancel</button>
@@ -89,14 +102,14 @@
           <textarea id="transcript" rows="2">Don't cancel order B17.</textarea>
           <label><input type="checkbox" id="useLiveLlm" style="width:auto;" /> Extract intent live with Sarvam 105B</label>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:4px;">
-            <select id="action">
+            <select id="action" aria-label="Proposed action">
               <option value="cancel_order">cancel_order</option>
               <option value="confirm_order">confirm_order</option>
               <option value="update_quantity">update_quantity</option>
               <option value="dispatch_order">dispatch_order</option>
               <option value="transfer_money">transfer_money</option>
             </select>
-            <select id="polarity">
+            <select id="polarity" aria-label="Polarity">
               <option value="negated">negated</option>
               <option value="affirmative">affirmative</option>
               <option value="uncertain">uncertain</option>
@@ -104,7 +117,7 @@
             <input id="identifier" placeholder="ID (e.g. B17)" value="B17" />
             <input id="amount_inr" placeholder="Amount INR (optional)" />
             <input id="quantity" placeholder="Quantity (optional)" />
-            <select id="source">
+            <select id="source" aria-label="Evidence source">
               <option value="synthetic_case">synthetic_case</option>
               <option value="injected_fault">injected_fault</option>
             </select>
@@ -114,9 +127,9 @@
         </div>
 
         <div class="card">
-          <h2>2. Document AI PO Context &amp; Verification</h2>
+          <h2>2. Check against the purchase order</h2>
           <div id="poBox" class="po-box small">Loading fictional Purchase Order...</div>
-          <div id="verdicts" style="margin-top:12px;"><span class="small">Run a check to inspect semantic vs authorization decisions.</span></div>
+          <div id="verdicts" role="status" style="margin-top:12px;"><span class="small">Run a check to inspect semantic vs authorization decisions.</span></div>
           <ul id="findings" class="small" style="padding-left:18px; margin-top:6px;"></ul>
           <div id="confirmBox" style="display:none; margin-top:10px; border-top:1px solid var(--border); padding-top:10px;">
             <div id="confirmPrompt" style="margin-bottom:6px;"></div>
@@ -139,7 +152,7 @@
 
       <div class="grid">
         <div class="card">
-          <h2>3. Fictional Simulated Order Store</h2>
+          <h2>3. Simulated orders</h2>
           <div class="table-wrap">
             <table>
               <thead><tr><th>ID</th><th>Status</th><th>Qty</th><th>Amount (INR)</th><th>Item</th></tr></thead>
@@ -149,43 +162,34 @@
         </div>
         <div class="card">
           <h2>4. Verified Voice Receipts <button class="sec" style="float:right; margin:0; padding:4px 8px;" onclick="exportReceipts()">Export JSON</button></h2>
-          <div id="receipts"><span class="small">No actions checked yet in this session.</span></div>
+          <p class="small">Review the proposed action, decision and simulated outcome for each check.</p>
+          <div id="receipts" class="receipt-list" aria-live="polite"><span class="small">No actions checked yet in this session.</span></div>
         </div>
       </div>
     </section>
 
     <section id="panelResearch" style="display:none; gap:14px;">
       <div class="card">
-        <h2>Sarvam Ecosystem Integration Matrix (8 Live Products)</h2>
+        <h2>Sarvam integrations · prior project runs</h2>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Product</th><th>Role</th><th>Status</th></tr></thead>
             <tbody>
-              <tr><td>Saaras (<code>saaras:v4</code>)</td><td>Primary speech-to-text</td><td><span class="badge ALLOW">LIVE VERIFIED</span></td></tr>
-              <tr><td>Sarvam 105B (<code>sarvam-105b</code>)</td><td>Structured intent extraction (untrusted)</td><td><span class="badge ALLOW">LIVE VERIFIED</span></td></tr>
-              <tr><td>Mayura (<code>mayura:v1</code>)</td><td>Cross-language confirmation + token check</td><td><span class="badge ALLOW">LIVE VERIFIED</span></td></tr>
-              <tr><td>Bulbul (<code>bulbul:v3</code>)</td><td>Public spoken confirmation WAV</td><td><span class="badge ALLOW">LIVE VERIFIED</span></td></tr>
+              <tr><td>Saaras (<code>saaras:v4</code>)</td><td>Primary speech-to-text</td><td><span class="badge ALLOW">REPORTED</span></td></tr>
+              <tr><td>Sarvam 105B (<code>sarvam-105b</code>)</td><td>Structured intent extraction (untrusted)</td><td><span class="badge ALLOW">REPORTED</span></td></tr>
+              <tr><td>Mayura (<code>mayura:v1</code>)</td><td>Cross-language confirmation + token check</td><td><span class="badge ALLOW">REPORTED</span></td></tr>
+              <tr><td>Bulbul (<code>bulbul:v3</code>)</td><td>Public spoken confirmation WAV</td><td><span class="badge ALLOW">REPORTED</span></td></tr>
               <tr><td>Sarvam's latest TTS model</td><td>Private beta spoken-receipt study</td><td><span class="badge ALLOW">LIVE (PRIVATE)</span></td></tr>
-              <tr><td>Dictate</td><td>Advisory independent STT comparison</td><td><span class="badge ALLOW">LIVE VERIFIED</span></td></tr>
-              <tr><td>Document AI</td><td>Fictional Tiruppur PO PDF extraction</td><td><span class="badge ALLOW">LIVE VERIFIED</span></td></tr>
-              <tr><td>Sarvam Prism (<code>sarvam-prism</code>)</td><td>Advisory ambiguity scoring (<code>decisions</code>)</td><td><span class="badge ALLOW">LIVE VERIFIED</span></td></tr>
+              <tr><td>Dictate</td><td>Advisory independent STT comparison</td><td><span class="badge ALLOW">REPORTED</span></td></tr>
+              <tr><td>Document AI</td><td>Fictional Tiruppur PO PDF extraction</td><td><span class="badge ALLOW">REPORTED</span></td></tr>
+              <tr><td>Sarvam Prism (<code>sarvam-prism</code>)</td><td>Advisory ambiguity scoring (<code>decisions</code>)</td><td><span class="badge ALLOW">REPORTED</span></td></tr>
             </tbody>
           </table>
         </div>
       </div>
       <div class="grid">
         <div class="card">
-          <h2>Paired Preview TTS Study (10 pairs, sanitized)</h2>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Model</th><th>OK</th><th>Avg ms</th><th>WAV / Warn</th><th>Saaras Digit Fid.</th></tr></thead>
-              <tbody>
-                <tr><td><code>bulbul:v3</code></td><td>10/10</td><td>1833.1</td><td>10/10 · 0</td><td>9/10</td></tr>
-                <tr><td>Sarvam's latest TTS model</td><td>10/10</td><td><strong>1169.5</strong></td><td>10/10 · 0</td><td><strong>10/10</strong></td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="small">Provenance: <code>synthesized_roundtrip_pending_human_review</code>. Saaras digit fidelity is not a substitute for human comprehension listening.</p>
+<h2>Listening study</h2><p>Human ratings are pending. Automated digit checks cannot establish listener comprehension.</p>
         </div>
         <div class="card">
           <h2>46-Case Benchmark (<code>oracle_simulation</code>)</h2>
@@ -207,6 +211,9 @@
 
 <script>
 let SID = sessionStorage.getItem("meisol_session_id") || "";
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+})[c]);
 let HEADERS = { "Content-Type": "application/json" };
 let lastPrompt = "";
 let pendingBindingKey = "";
@@ -229,7 +236,19 @@ function showTab(tab) {
   document.getElementById("tabResearch").classList.toggle("active", tab === "research");
 }
 
+function clearReview() {
+  pendingBindingKey = "";
+  document.getElementById("confirmBox").style.display = "none";
+  document.getElementById("verdicts").textContent = "Verify the current instruction to review its effect.";
+  document.getElementById("findings").replaceChildren();
+  document.getElementById("enrichOut").textContent = "";
+  const audio = document.getElementById("confirmAudio");
+  audio.pause();
+  audio.style.display = "none";
+}
+document.getElementById("transcript").closest(".card").addEventListener("input", clearReview);
 function loadPreset(k) {
+  clearReview();
   const p = presets[k];
   document.getElementById("transcript").value = p.transcript;
   document.getElementById("action").value = p.action;
@@ -241,6 +260,10 @@ function loadPreset(k) {
 }
 
 async function initSession() {
+  if (SID) {
+    const check = await fetch("/api/state", { headers: { "X-MeiSol-Session": SID } });
+    if (!check.ok) SID = "";
+  }
   if (!SID) {
     const r = await fetch("/api/session");
     const d = await r.json();
@@ -259,16 +282,22 @@ async function initSession() {
 }
 
 function renderOrders(data) {
+  if (data.demo_mode !== undefined) {
   const mode = data.demo_mode ? "DEMO" : "LOCAL";
   const keyBadge = data.live_key_configured ? "LIVE API" : "OFFLINE";
-  document.getElementById("sessionInfo").textContent = `${mode} · ${keyBadge} · ${data.session_id} · v${data.state_version}`;
+  document.getElementById("sessionInfo").textContent = `${mode} · ${keyBadge} · Fictional orders`;
+  for (const id of ["recBtn","audioFile","checkDictate","useLiveLlm"]) document.getElementById(id).disabled = !data.live_key_configured;
+  }
   document.getElementById("ordersBody").innerHTML = Object.values(data.orders).map(o =>
     `<tr><td>${o.order_id}</td><td>${o.status}</td><td>${o.quantity}</td><td>₹${o.amount_inr.toLocaleString("en-IN")}</td><td>${o.item}</td></tr>`
   ).join("");
   if (data.receipts && data.receipts.length) {
     document.getElementById("receipts").innerHTML = data.receipts.map(r =>
-      `<div class="rcpt"><strong>${r.receipt_id}</strong> · <span class="badge ${r.authorization_decision}">${r.authorization_decision}</span> ` +
-      `(${r.semantic_verdict}) · ${r.action}${r.identifier ? " " + r.identifier : ""} · Δ=${r.state_changed}<br/><span class="small">${r.summary}</span></div>`
+        `<article class="rcpt"><strong>${escapeHtml(r.receipt_id)}</strong> · <span class="badge ${escapeHtml(r.authorization_decision)}">${escapeHtml(r.authorization_decision)}</span>` +
+        `<div class="receipt-meta"><span>Action: ${escapeHtml(r.action)}</span><span>ID: ${escapeHtml(r.identifier || "—")}</span>` +
+        `<span>Quantity: ${escapeHtml(r.quantity || "—")}</span><span>INR: ${escapeHtml(r.amount_inr || "—")}</span>` +
+        `<span>Meaning: ${escapeHtml(r.semantic_verdict)}</span><span>State changed: ${r.state_changed ? "Yes" : "No"}</span></div>` +
+        `<p class="small">${escapeHtml(r.summary)}</p></article>`
     ).join("");
   } else {
     document.getElementById("receipts").innerHTML = `<span class="small">No actions checked yet in this session.</span>`;
@@ -280,6 +309,7 @@ async function fetchState() {
 }
 
 async function resetStore() {
+  clearReview();
   renderOrders(await (await fetch("/api/reset", { method: "POST", headers: HEADERS })).json());
   document.getElementById("confirmBox").style.display = "none";
 }
@@ -362,14 +392,14 @@ async function runVerify() {
     })
   });
   const d = await r.json();
-  if (!d.ok) { alert(d.error || "Error"); return; }
+  if (!d.ok) { clearReview(); document.getElementById("verdicts").textContent = (d.error || "Verification failed.") + " Use a sample with live extraction off."; return; }
   const v = d.verification;
   document.getElementById("verdicts").innerHTML =
     `<span class="badge ${v.semantic_verdict}">Semantic: ${v.semantic_verdict}</span>` +
     `<span class="badge ${v.authorization_decision}">Auth: ${v.authorization_decision}</span>` +
     `<span class="badge ${v.execution_outcome}">${v.execution_outcome}</span>` +
-    `<div class="small" style="margin-top:6px;">Provenance: ${d.source}${d.intent_model ? ` · ${d.intent_model} (${d.intent_latency_ms} ms)` : ""}</div>`;
-  document.getElementById("findings").innerHTML = v.findings.map(f => `<li><strong>${f.rule}</strong> (${f.status}): ${f.message}</li>`).join("");
+    `<div class="small" style="margin-top:6px;">Provenance: ${escapeHtml(d.source)}${d.intent_model ? ` · ${escapeHtml(d.intent_model)} (${escapeHtml(d.intent_latency_ms)} ms)` : ""}</div>`;
+  document.getElementById("findings").innerHTML = v.findings.map(f => `<li><strong>${escapeHtml(f.rule)}</strong> (${escapeHtml(f.status)}): ${escapeHtml(f.message)}</li>`).join("");
   lastPrompt = d.confirmation_prompt || "";
   pendingBindingKey = d.pending_binding_key || "";
   pendingStateVersion = d.pending_state_version;
@@ -393,7 +423,8 @@ async function sendConfirm(confirmed) {
   const d = await r.json();
   if (!d.ok) { alert(d.error || "Rejected"); return; }
   document.getElementById("confirmBox").style.display = "none";
-  document.getElementById("verdicts").innerHTML += `<div class="small" style="margin-top:6px;">Confirmation result: <strong>${d.decision}</strong> — ${d.reason}</div>`;
+  clearReview();
+  document.getElementById("verdicts").innerHTML = `<div class="small" style="margin-top:6px;">Final decision: <strong>${escapeHtml(d.decision)}</strong> — ${escapeHtml(d.reason)}</div>`;
   renderOrders(d);
 }
 
@@ -409,10 +440,13 @@ async function enrichConfirm() {
   const d = await r.json();
   if (!d.ok) { document.getElementById("enrichOut").textContent = d.error; return; }
   document.getElementById("enrichOut").innerHTML =
-    `Mayura (${d.translation.target_language_code}, ${d.translation.latency_ms} ms): <em>${d.translation.translated_text}</em> · ` +
-    `preserved: [${d.translation.preserved_tokens.join(", ")}] · Bulbul v3 spoken in <strong>${d.tts.language_code}</strong> (${d.tts.latency_ms} ms)`;
+    `Mayura (${escapeHtml(d.translation.target_language_code)}, ${d.translation.latency_ms} ms): <em>${escapeHtml(d.translation.translated_text)}</em> · ` +
+    `preserved: [${escapeHtml(d.translation.preserved_tokens.join(", "))}] · Bulbul v3 spoken in <strong>${escapeHtml(d.tts.language_code)}</strong> (${d.tts.latency_ms} ms)`;
   const audio = document.getElementById("confirmAudio");
-  audio.src = d.tts.audio_url + "?t=" + Date.now();
+  const audioResponse = await fetch(d.tts.audio_url, { headers: { "X-MeiSol-Session": SID } });
+  if (!audioResponse.ok) { document.getElementById("enrichOut").textContent = "Audio unavailable."; return; }
+  if (audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
+  audio.src = URL.createObjectURL(await audioResponse.blob());
   audio.style.display = "block";
 }
 

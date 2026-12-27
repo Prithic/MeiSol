@@ -110,7 +110,8 @@ def _synth_and_roundtrip(
     try:
         stt = transcribe_file(out_wav, lang_stt_cfg)
         transcript = stt.transcript
-        digits_preserved = all(tok in transcript for tok in case["check_tokens"])
+        import re
+        digits_preserved = re.findall(r"\d+", transcript) == re.findall(r"\d+", str(case["text"]))
         return {
             "ok": True,
             "tts_ms": tts_ms,
@@ -162,13 +163,26 @@ def main() -> int:
     preview_rows: list[dict[str, object]] = []
     per_case: list[dict[str, object]] = []
 
-    for case in CASES:
-        pub = _synth_and_roundtrip(
-            public_client, stt_cfg, model=PUBLIC_TTS_MODEL, speaker="priya", case=case, tag="public"
-        )
-        prv = _synth_and_roundtrip(
-            preview_client, stt_cfg, model=pcfg.model, speaker=pcfg.speaker, case=case, tag="preview"
-        )
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repeats", type=int, choices=(1, 2, 3), default=1)
+    parser.add_argument("--max-calls", type=int, required=True)
+    args = parser.parse_args()
+    if args.max_calls < len(CASES) * args.repeats * 4:
+        parser.error("Insufficient budget for paired synthesis and transcription")
+    import secrets
+    run = secrets.token_hex(4)
+    for index, original in enumerate(CASES * args.repeats):
+        trial = index // len(CASES)
+        case = dict(original, id=f"{run}_{trial}_{original['id']}")
+        pair = [(public_client, PUBLIC_TTS_MODEL, "priya", "public"),
+                (preview_client, pcfg.model, pcfg.speaker, "preview")]
+        if (index + trial) % 2:
+            pair.reverse()
+        rows = {tag: _synth_and_roundtrip(client, stt_cfg, model=model,
+                    speaker=speaker, case=case, tag=tag)
+                for client, model, speaker, tag in pair}
+        pub, prv = rows["public"], rows["preview"]
         public_rows.append(pub)
         preview_rows.append(prv)
         per_case.append(

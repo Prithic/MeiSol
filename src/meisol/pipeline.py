@@ -16,7 +16,7 @@ playback ever counts as authorization.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from meisol.config import SarvamConfig
@@ -24,7 +24,9 @@ from meisol.contracts import verify_action
 from meisol.intent import IntentExtractionResult, extract_intent
 from meisol.models import (
     AuthorizationDecision,
+    CheckFinding,
     ProposedAction,
+    SimulatedExecutionOutcome,
     VerificationResult,
 )
 from meisol.saaras import TranscriptionResult, transcribe_file
@@ -79,6 +81,7 @@ def run_text_pipeline(
     source: str = "injected_text",
     stt_result: TranscriptionResult | None = None,
     intent_result: IntentExtractionResult | None = None,
+    policy_block: str | None = None,
 ) -> PipelineResult:
     """Run verification, authorization policy, and simulated execution on a transcript."""
     start = time.perf_counter()
@@ -95,6 +98,15 @@ def run_text_pipeline(
         proposed_action,
         explicit_authorization=explicit_auth,
     )
+    if policy_block is not None:
+        verification = replace(
+            verification,
+            decision=AuthorizationDecision.BLOCK,
+            execution_outcome=SimulatedExecutionOutcome.NOT_EXECUTED,
+            findings=verification.findings + (
+                CheckFinding("business_policy", AuthorizationDecision.BLOCK, policy_block),
+            ),
+        )
     simulation = store.apply(
         proposed_action,
         verification,

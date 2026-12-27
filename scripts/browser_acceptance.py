@@ -1,0 +1,109 @@
+"""Local Chrome DevTools acceptance checks. Requires Chrome and websocket-client."""
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+
+import websocket
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "reports" / "screenshots"
+
+
+def wait_for(fn, seconds=15):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            value = fn()
+            if value:
+                return value
+        except (OSError, ValueError, KeyError):
+            pass
+        time.sleep(.15)
+    raise TimeoutError("Browser readiness timed out")
+
+
+def main():
+    chrome = os.environ.get("CHROME_PATH") or shutil.which("chrome") or str(
+        Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Google/Chrome/Application/chrome.exe"
+    )
+    OUT.mkdir(parents=True, exist_ok=True)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = dict(os.environ, PORT=str(port), DEMO_MODE="true")
+    with tempfile.TemporaryDirectory() as profile:
+        server = subprocess.Popen(
+            [os.sys.executable, str(ROOT / "scripts/serve_inspector.py")],
+            cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        browser = None
+        try:
+            wait_for(lambda: urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1).status == 200)
+            browser = subprocess.Popen([
+                chrome, "--headless=new", "--disable-gpu", "--disable-background-networking",
+                "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
+                f"--user-data-dir={profile}", "about:blank"
+            ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            active = Path(profile) / "DevToolsActivePort"
+            wait_for(lambda: active.exists() and active.read_text().splitlines())
+            debug_port = active.read_text().splitlines()[0]
+            tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{debug_port}/json/list"))
+            ws = websocket.create_connection(next(t for t in tabs if t["type"] == "page")["webSocketDebuggerUrl"], suppress_origin=True, timeout=10)
+            serial = 0
+
+            def call(method, params=None):
+                nonlocal serial
+                serial += 1
+                ident = serial
+                ws.send(json.dumps({"id": ident, "method": method, "params": params or {}}))
+                while True:
+                    msg = json.loads(ws.recv())
+                    if msg.get("id") == ident:
+                        if "error" in msg:
+                            raise RuntimeError(msg["error"])
+                        return msg.get("result", {})
+
+            def evaluate(expression):
+                result = call("Runtime.evaluate", {"expression": expression, "returnByValue": True, "awaitPromise": True})
+                if "exceptionDetails" in result:
+                    raise RuntimeError(result["exceptionDetails"])
+                return result.get("result", {}).get("value")
+
+            call("Page.enable")
+            call("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 1000, "deviceScaleFactor": 1, "mobile": False})
+            call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            wait_for(lambda: evaluate("document.querySelector('#ordersBody tr') !== null"))
+            for preset, expected in [("normal", "CLARIFY"), ("negated", "NO_ACTION"), ("fault_id", "BLOCK"), ("po_conflict", "BLOCK"), ("ambig_qty", "CLARIFY")]:
+                evaluate(f"loadPreset('{preset}'); runVerify()")
+                wait_for(lambda: evaluate(f"document.getElementById('verdicts').textContent.includes('{expected}')"))
+                assert evaluate("document.querySelector('#ordersBody tr').cells[2].innerText") == "3"
+                assert evaluate("document.querySelector('#ordersBody tr').cells[1].innerText") == "ACTIVE"
+                print(preset, expected)
+            evaluate("loadPreset('normal'); runVerify()")
+            wait_for(lambda: evaluate("document.getElementById('confirmBox').style.display !== 'none'"))
+            evaluate("sendConfirm(true)")
+            wait_for(lambda: evaluate("document.getElementById('ordersBody').textContent.includes('CANCELLED')"))
+            assert evaluate("document.querySelector('#verdicts').innerText.includes('ALLOW')")
+            print("confirmed cancellation: state changed")
+            for width, height, name in [(1440, 1000, "desktop"), (390, 844, "mobile")]:
+                call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
+                shot = call("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True})
+                (OUT / f"{name}.png").write_bytes(base64.b64decode(shot["data"]))
+            ws.close()
+        finally:
+            if browser:
+                browser.terminate()
+                browser.wait(timeout=10)
+            server.terminate()
+            server.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main()

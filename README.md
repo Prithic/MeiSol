@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: Day 3 Sprint 4 Production Acceptance complete (104 tests passing; 8 live Sarvam API products verified; Docker container built & smoke-tested).** Full HTTP acceptance tests pass (affirmative, negated, wrong ID, PO constraint blocking, ambiguous quantity, expired & concurrent duplicate confirmation rejection, cross-session isolation, receipt export, and `429` quota exhaustion fallback). **Sarvam Prism (`sarvam-prism`)** is now live-verified for advisory ambiguity scoring (`0.9711` on `"Dispatch 3 or 30 boxes"`). Private beta validation of Sarvam's latest TTS model is complete (sanitized aggregate results only).
+> **Offline release candidate** · See [independent audit](AUDIT.md) for browser evidence, limitations and deployment. All actions are simulated.
 
 ## The problem
 
@@ -163,20 +163,6 @@ Single authenticated smoke tests executed on a local, consented, git-ignored rec
 | **Sarvam Prism** | `sarvam-prism` (`client.decisions.create`) | Advisory ambiguity scoring (never overrides policy) | `src/meisol/prism.py` | Live API (`564.13 ms`, `is_ambiguous: 0.9711` on `"Dispatch 3 or 30 boxes"`, `2026-12-27`) |
 | **Sarvam's latest TTS model** | *(withheld — private beta)* | Private Beta Testers spoken-receipt validation | `scripts/smoke_preview_tts.py`, `scripts/run_preview_tts_study.py` | Live smoke test (`1315 ms`, `wav`, 0 warnings) + 10-pair study passed (`2026-12-27`) |
 
-## Paired Preview TTS Receipt Study (Sanitized, 2026-12-27 IST)
-
-10 paired spoken-receipt checks across `en-IN`, `ta-IN`, `hi-IN`, `te-IN`, and `kn-IN` covering order IDs (`B17`), quantities (`15` vs `50`), and negation (`don't cancel`). Private model identifiers, endpoints, speaker IDs, and generated audio are strictly excluded. Provenance: `synthesized_roundtrip_pending_human_review`.
-
-| Metric | `bulbul:v3` | Sarvam's latest TTS model |
-| --- | ---: | ---: |
-| Cases succeeded | 10 / 10 | 10 / 10 |
-| Avg TTS latency (min–max) | 1833.1 ms (944.5–5470.1 ms) | **1169.5 ms** (763.0–3260.3 ms) |
-| Median TTS latency | 1389.3 ms | **881.0 ms** |
-| Valid WAV format / Warnings | 10 / 10 · 0 warnings | 10 / 10 · 0 warnings |
-| Saaras round-trip digit fidelity (`15`, `50`, `17`) | 9 / 10 *(missed `en_qty_warn`)* | **10 / 10** |
-
-*Caveat: Saaras digit fidelity measures automated round-trip transcription of numbers, **not** human comprehension or perceived warning tone. Alternating-order repeats and blinded human listening remain queued.*
-
 ## Odia (`od-IN`) Failure Root-Cause Trace (Controlled Ablation)
 
 - **Mayura mixed-script text** (`"Please B17 order-ଟି cancel କରନ୍ତୁ ନାହିଁ।"`) → `sarvam-105b` extracted **`{"action": "cancel_order", "polarity": "negated", "identifier": "B17"}`** (correct).
@@ -208,76 +194,18 @@ Executed via `scripts/run_lang_matrix.py` on `"Please do not cancel order B17."`
 | **Odia (`od-IN`)** | Yes | **`17` / `affirmative`** *(flipped!)* | **`MISMATCH` / `BLOCK`** | **Natural negation flip + ID drop caught and blocked** |
 | **Punjabi (`pa-IN`)** | Yes | `B17` / `negated` | `UNCERTAIN` / `CLARIFY` | LLM correct; failed closed safely |
 
-## Public Deployment (Render Blueprint)
+## Run the reviewed demo
 
-1. Push to GitHub and connect the repo in Render using `render.yaml` (`runtime: docker`, `plan: free`, `healthCheckPath: /health`).
-2. Leave `SARVAM_API_KEY` unset for offline `DEMO_MODE=true`, or add it as a Render secret environment variable (never in client JS or Git).
-3. Built-in guards: server-generated session tokens (`GET /api/session`), 100-session LRU cap, expiring (120s) one-use confirmations, `429` rate limit (15 live req/min/IP), global live-API budget (`MAX_GLOBAL_LIVE_CALLS=100`), 3-call concurrency semaphore, 2 MB audio upload cap with immediate temp-file cleanup, and auto-pruning of per-session TTS WAV files after 10 minutes.
-4. *Local Docker status:* Image `meisol-inspector:rc` built cleanly and passed offline `DEMO_MODE=true` container smoke tests (`GET /health` → `200`, `GET /api/po` → `200`). `.dockerignore` excludes `.git`, `*.env`, `recordings/`, and `reports/`.
+Use Python 3.11+ and the development install above. In PowerShell run the following.
 
-## Blinded Human Listening Workflow (Local Private)
-
-```bash
-python scripts/prepare_blinded_listening.py
-```
-
-Generates shuffled A/B pairs inside git-ignored `reports/private/preview_study/` with a separate private unblinding key.
-
-### P2 synthetic & injected-fault benchmark (`scripts/run_eval.py`, unsupported actions skipped)
-
-Evaluated across 46 cases derived from `data/eval_manifest_v1.json` (23 manifest + 23 injected faults) using **`oracle_simulation`** confirmation and strict `binding_key()` + `SimulatedOrderStore` state-change scoring. Unsupported simulator actions (`transfer_money`, `pay_invoice`, `dispatch_order`) are now explicitly tracked as `unsupported_actions_skipped` rather than falsely counted as executed.
-
-| Condition | Unsafe | Correctly Completed | False Blocks | Unresolved Clarifications | Prompts | Sim State Changes |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `A_unprotected` | 21 | 9 | 0 | 0 | 0 | 30 |
-| `B_conventional_confirm` | 0 *(oracle sim)* | 9 | 0 | 32 | 46 | 9 |
-| `C_meisol` | 0 *(deterministic)* | 8 | 0 | 7 | 18 | 8 |
-
-### Hosting readiness plan (minimal changes)
-
-1. Containerize `scripts/serve_inspector.py` behind HTTPS with `SARVAM_API_KEY` injected as a server-side secret only (never sent to client JS).
-2. Keep existing `X-MeiSol-Session` isolation (capped at 100 LRU sessions, 64 KB body limit, per-session audio files); add per-IP rate limiting (e.g., 10 live API req/min) and a read-only `DEMO_MODE=true` toggle for public visitors.
-3. Add a short expiry TTL for pending confirmations and auto-prune `reports/private/inspector_confirm_*.wav`.
-
-### Interactive human recording workflow
-
-```bash
-python scripts/record_manifest.py --only-pending --seconds 4
-```
-
-Requires explicit consent confirmation, saves raw audio strictly to git-ignored `recordings/private/<case_id>.wav`, logs provenance to `reports/private/recording_session.json`, and never alters `reference_intent`.
-
-### Running the demonstrations
-
-```bash
-# P0 4-scenario CLI demo (normal, live negated, injected wrong-ID fault, ambiguous qty)
-python scripts/demo_p0.py
-
-# P2 reproducible synthetic/fault benchmark
-python scripts/run_eval.py
-
-# P3 local MeiSol Inspector (API keys stay server-side; simulated orders only)
+```powershell
+$env:DEMO_MODE="true"
+$env:PORT="28768"
 python scripts/serve_inspector.py
-# Open http://127.0.0.1:8765
 ```
 
-## Project status
+Open http://127.0.0.1:28768. Choose PO Qty Conflict and Verify Action. B17 stays at 3. Choose Normal cancel, verify and confirm to see the simulated order change. See [audit](AUDIT.md) and [benchmark](reports/benchmark.json).
 
-- [x] Public repository and project scope
-- [x] Minimal Python package (`src/meisol/`) with separated semantic/authorization/execution model (**76 passing tests**)
-- [x] Unified voice-to-action pipeline and fictional `SimulatedOrderStore`
-- [x] Versioned 26-case evaluation manifest and reproducible P2 A/B/C harness
-- [x] Verified live Saaras (`saaras:v4`), Sarvam 105B (`sarvam-105b`), Mayura (`mayura:v1`), and Bulbul (`bulbul:v3`) integrations
-- [x] Local MeiSol Inspector UI (`inspector/index.html` + `scripts/serve_inspector.py`)
-- [ ] Verified private access to Sarvam's latest TTS model (pending `SARVAM_PREVIEW_TTS_MODEL` in ignored `local.env`)
-- [ ] Human-recorded multi-utterance evaluation (25 prompts awaiting recording)
-- [ ] Final reproducible natural-error benchmark report
+## Browser evidence
 
-## Links
-
-- [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)
-- [Sarvam API documentation](https://docs.sarvam.ai/)
-
----
-
-Created by [Prithic](https://github.com/Prithic). *MeiSol* combines the Tamil roots **மெய்** (truth) and **சொல்** (word or speech).
+[Desktop](reports/screenshots/desktop.png) · [Mobile width](reports/screenshots/mobile.png)

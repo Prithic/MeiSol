@@ -88,6 +88,7 @@ class SessionState:
     pending_confirmation: SessionBoundConfirmation | None = None
     pending_created_at: float = 0.0
     pending_transcript: str = ""
+    challenge: str = ""
     receipts: list[dict[str, object]] = field(default_factory=list)
 
 
@@ -115,16 +116,18 @@ def _check_rate_limit(ip: str) -> bool:
         return True
 
 
-def _consume_live_budget() -> bool:
+def _consume_live_budget(calls: int = 1) -> bool:
     global _GLOBAL_LIVE_CALLS
     with _LOCK:
-        if _GLOBAL_LIVE_CALLS >= MAX_GLOBAL_LIVE_CALLS:
+        if calls < 1 or _GLOBAL_LIVE_CALLS + calls > MAX_GLOBAL_LIVE_CALLS:
             return False
-        _GLOBAL_LIVE_CALLS += 1
+        _GLOBAL_LIVE_CALLS += calls
         return True
 
 
 def _live_key_available() -> bool:
+    if DEMO_MODE:
+        return False
     if os.environ.get("SARVAM_API_KEY", "").strip():
         return True
     try:
@@ -135,11 +138,13 @@ def _live_key_available() -> bool:
 
 
 def _get_or_create_session(session_id: str | None) -> SessionState:
-    sid = session_id if (session_id and _SAFE_SESSION_RE.match(session_id)) else f"ms-{secrets.token_urlsafe(12)}"
     with _LOCK:
-        if sid in _SESSIONS:
-            _SESSIONS.move_to_end(sid)
-            return _SESSIONS[sid]
+        if session_id is not None:
+            if session_id not in _SESSIONS:
+                raise KeyError("Unknown session")
+            _SESSIONS.move_to_end(session_id)
+            return _SESSIONS[session_id]
+        sid = f"ms-{secrets.token_urlsafe(24)}"
         state = SessionState(session_id=sid)
         _SESSIONS[sid] = state
         while len(_SESSIONS) > MAX_SESSIONS:
@@ -210,10 +215,12 @@ def _append_receipt(
     receipt = {
         "receipt_id": f"rcpt-{uuid.uuid4().hex[:8]}",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "session_id": sess.session_id,
         "source": source,
         "action": proposed.action,
         "identifier": proposed.identifier,
+        "polarity": proposed.polarity.value,
+        "quantity": str(proposed.quantity) if proposed.quantity is not None else None,
+        "amount_inr": str(proposed.amount_inr) if proposed.amount_inr is not None else None,
         "semantic_verdict": semantic_verdict,
         "authorization_decision": decision,
         "state_changed": state_changed,
@@ -231,8 +238,17 @@ class InspectorHandler(BaseHTTPRequestHandler):
         return
 
     def _client_ip(self) -> str:
-        fwd = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-        return fwd or self.client_address[0]
+        return self.client_address[0]
+
+    def _require_session(self, body: dict[str, object] | None = None) -> SessionState | None:
+        sid = self._session_id_from_request(body)
+        if sid:
+            try:
+                return _get_or_create_session(sid)
+            except KeyError:
+                pass
+        self._send_json({"error": "A valid server-issued session is required."}, 401)
+        return None
 
     def _session_id_from_request(self, body: dict[str, object] | None = None) -> str | None:
         header_sid = self.headers.get("X-MeiSol-Session", "").strip()
@@ -251,12 +267,14 @@ class InspectorHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
-    def _guard_live_api(self) -> tuple[bool, int, str]:
+    def _guard_live_api(self, calls: int = 1) -> tuple[bool, int, str]:
+        if DEMO_MODE:
+            return False, 503, "Offline demonstration mode is enabled."
         if not _live_key_available():
             return False, 503, "Offline demo mode: live Sarvam API key is not configured on this server."
         if not _check_rate_limit(self._client_ip()):
             return False, 429, f"Rate limit exceeded ({RATE_LIMIT_PER_MIN} live requests/minute)."
-        if not _consume_live_budget():
+        if not _consume_live_budget(calls):
             return False, 429, "Server live-API demo budget exhausted."
         return True, 200, ""
 
@@ -302,7 +320,9 @@ class InspectorHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/state":
-            sess = _get_or_create_session(self._session_id_from_request())
+            sess = self._require_session()
+            if sess is None:
+                return
             self._send_json(
                 {
                     "session_id": sess.session_id,
@@ -316,11 +336,12 @@ class InspectorHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/receipts/export":
-            sess = _get_or_create_session(self._session_id_from_request())
+            sess = self._require_session()
+            if sess is None:
+                return
             payload = {
                 "service": "MeiSol Voice Receipt Export",
                 "exported_at": datetime.now(timezone.utc).isoformat(),
-                "session_id": sess.session_id,
                 "simulated_only": True,
                 "confidential_data_included": False,
                 "receipts": sess.receipts,
@@ -335,9 +356,12 @@ class InspectorHandler(BaseHTTPRequestHandler):
             return
 
         if path.startswith("/api/audio/"):
+            sess = self._require_session()
+            if sess is None:
+                return
             sid = path.removeprefix("/api/audio/")
-            if not _SAFE_SESSION_RE.match(sid):
-                self._send_json({"error": "Invalid session ID."}, 400)
+            if sid != sess.session_id:
+                self._send_json({"error": "Audio belongs to another session."}, 403)
                 return
             audio_path = PRIVATE_AUDIO_DIR / f"inspector_confirm_{sid}.wav"
             if audio_path.is_file():
@@ -355,7 +379,11 @@ class InspectorHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         _prune_old_audio()
-        length = int(self.headers.get("Content-Length", "0"))
+        raw_length = self.headers.get("Content-Length", "0")
+        if not re.fullmatch(r"[0-9]{1,9}", raw_length):
+            self._send_json({"error": "Invalid request length."}, 400)
+            return
+        length = int(raw_length)
         limit = (
             int(MAX_AUDIO_UPLOAD_BYTES * 1.4) + 1024
             if self.path == "/api/transcribe_upload"
@@ -370,7 +398,12 @@ class InspectorHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": "Invalid JSON body."}, 400)
             return
 
-        sess = _get_or_create_session(self._session_id_from_request(body))
+        if not isinstance(body, dict):
+            self._send_json({"error": "JSON object required."}, 400)
+            return
+        sess = self._require_session(body)
+        if sess is None:
+            return
 
         if self.path == "/api/reset":
             with _LOCK:
@@ -391,14 +424,14 @@ class InspectorHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/transcribe_upload":
-            ok, status, msg = self._guard_live_api()
+            ok, status, msg = self._guard_live_api(2 if body.get("check_dictate") is True else 1)
             if not ok:
                 self._send_json({"ok": False, "error": msg}, status)
                 return
             b64_audio = str(body.get("audio_base64", ""))
             ext = re.sub(r"[^a-z0-9]", "", str(body.get("ext", "wav")).lower()) or "wav"
             lang = str(body.get("language_code", "")).strip() or None
-            check_dictate = bool(body.get("check_dictate", False))
+            check_dictate = body.get("check_dictate") is True
             if not b64_audio:
                 self._send_json({"ok": False, "error": "Missing audio_base64."}, 400)
                 return
@@ -514,6 +547,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     store=sess.store,
                     session_id=sess.session_id,
                     source=source,
+                    policy_block=po_violation,
                 )
                 findings = [
                     {"rule": f.rule, "status": f.status.value, "message": f.message}
@@ -521,7 +555,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                 ]
                 sem_verdict = result.verification.semantic_verdict.value
                 auth_decision = result.verification.decision.value
-                exec_outcome = result.verification.execution_outcome.value
+                exec_outcome = result.simulation.outcome.value
                 summary = result.simulation.reason
                 confirm_prompt = result.confirmation_prompt
 
@@ -535,7 +569,8 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     sess.pending_confirmation = None
                     sess.pending_created_at = 0.0
                     sess.pending_transcript = ""
-                elif auth_decision == "CLARIFY":
+                elif auth_decision == "CLARIFY" and sem_verdict == "VERIFIED" and proposed.action == "cancel_order":
+                    sess.challenge = secrets.token_urlsafe(24)
                     sess.pending_confirmation = sess.store.issue_confirmation(
                         proposed, session_id=sess.session_id, confirmed=True
                     )
@@ -557,7 +592,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     source=source,
                 )
                 pending_key = (
-                    _binding_key_str(sess.pending_confirmation.bound_action)
+                    sess.challenge
                     if sess.pending_confirmation
                     else None
                 )
@@ -606,6 +641,12 @@ class InspectorHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/confirm":
+            if type(body.get("confirmed")) is not bool:
+                self._send_json({"ok": False, "error": "confirmed must be a boolean."}, 400)
+                return
+            if type(body.get("expected_state_version")) is not int:
+                self._send_json({"ok": False, "error": "expected_state_version must be an integer."}, 400)
+                return
             with _LOCK:
                 conf = sess.pending_confirmation
                 if conf is None:
@@ -618,7 +659,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": False, "error": "Confirmation challenge expired; re-verify action."}, 409)
                     return
 
-                expected_key = _binding_key_str(conf.bound_action)
+                expected_key = sess.challenge
                 supplied_key = str(body.get("binding_key", "")).strip()
                 if supplied_key != expected_key:
                     self._send_json({"ok": False, "error": "Confirmation binding mismatch; action rejected."}, 409)
@@ -693,7 +734,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/enrich_confirmation":
-            ok, status, msg = self._guard_live_api()
+            ok, status, msg = self._guard_live_api(2)
             if not ok:
                 self._send_json({"ok": False, "error": msg}, status)
                 return
@@ -743,7 +784,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     port = int(os.environ.get("PORT", "8765"))
-    host = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
+    host = os.environ.get("HOST", "127.0.0.1")
     server = ThreadingHTTPServer((host, port), InspectorHandler)
     print(f"MeiSol Inspector running at http://{host}:{port} (demo_mode={DEMO_MODE}, session-isolated)")
     try:

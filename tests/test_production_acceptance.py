@@ -113,6 +113,10 @@ def test_full_production_acceptance_matrix() -> None:
         )
         assert st == 200 and ambig["verification"]["authorization_decision"] == "CLARIFY"
 
+        assert not ambig["can_confirm"]
+        _, ambig = _req(f"{base}/api/verify", method="POST", headers=hdr_a,
+                        body={"transcript": "Cancel order B17.", "proposed_action":
+                              {"action": "cancel_order", "polarity": "affirmative", "identifier": "B17"}})
         # 6. Expired confirmation -> 409
         sess_a = mod._SESSIONS[s_a["session_id"]]
         sess_a.pending_created_at = time.monotonic() - (mod.CONFIRM_TTL_SECONDS + 5)
@@ -173,6 +177,8 @@ def test_full_production_acceptance_matrix() -> None:
         assert len(exp_json["receipts"]) >= 4
 
         # 10. API quota exhaustion produces usable 429 fallback
+        mod.DEMO_MODE = False
+        mod._live_key_available = lambda: True
         mod._GLOBAL_LIVE_CALLS = mod.MAX_GLOBAL_LIVE_CALLS
         st, quota_resp = _req(
             f"{base}/api/verify",
@@ -181,6 +187,73 @@ def test_full_production_acceptance_matrix() -> None:
             body={"transcript": "Cancel order B17.", "use_live_llm": True},
         )
         assert st == 429 and "budget" in quota_resp["error"].lower()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+def test_po_block_never_mutates_order() -> None:
+    server, base, mod = _start_server()
+    try:
+        _, session = _req(f"{base}/api/session")
+        headers = {"X-MeiSol-Session": session["session_id"]}
+        status, result = _req(
+            f"{base}/api/verify", method="POST", headers=headers,
+            body={"transcript": "Update order B17 quantity to 500 pieces.",
+                  "proposed_action": {"action": "update_quantity", "polarity": "affirmative",
+                                      "identifier": "B17", "quantity": "500"}},
+        )
+        assert status == 200 and result["verification"]["authorization_decision"] == "BLOCK"
+        _, state = _req(f"{base}/api/state", headers=headers)
+        assert state["orders"]["B17"]["quantity"] == 3
+        assert state["state_version"] == 0
+    finally:
+        server.shutdown()
+        server.server_close()
+
+def test_issued_sessions_and_audio_isolation() -> None:
+    server, base, mod = _start_server()
+    try:
+        _, a = _req(f"{base}/api/session")
+        _, b = _req(f"{base}/api/session")
+        forged = {"X-MeiSol-Session": "caller-chosen-token"}
+        assert _req(f"{base}/api/state", headers=forged)[0] == 401
+        assert _req(f"{base}/api/reset", method="POST", headers=forged, body={})[0] == 401
+        assert "caller-chosen-token" not in mod._SESSIONS
+        assert _req(f"{base}/api/audio/{a['session_id']}",
+                    headers={"X-MeiSol-Session": b["session_id"]})[0] == 403
+        assert _req(f"{base}/api/receipts/export")[0] == 401
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_confirmation_requires_json_boolean() -> None:
+    server, base, mod = _start_server()
+    try:
+        _, session = _req(f"{base}/api/session")
+        headers = {"X-MeiSol-Session": session["session_id"]}
+        _, result = _req(f"{base}/api/verify", method="POST", headers=headers,
+                         body={"transcript": "Cancel order B17.",
+                               "proposed_action": {"action": "cancel_order",
+                                                   "polarity": "affirmative", "identifier": "B17"}})
+        status, _ = _req(f"{base}/api/confirm", method="POST", headers=headers,
+                         body={"confirmed": "false", "binding_key": result["pending_binding_key"],
+                               "expected_state_version": result["pending_state_version"]})
+        assert status == 400
+        _, state = _req(f"{base}/api/state", headers=headers)
+        assert state["orders"]["B17"]["status"] == "ACTIVE"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_live_budget_reservation_is_bounded() -> None:
+    server, _, mod = _start_server()
+    try:
+        mod.MAX_GLOBAL_LIVE_CALLS = 2
+        assert mod._consume_live_budget(2)
+        assert not mod._consume_live_budget(1)
+        assert mod._GLOBAL_LIVE_CALLS == 2
     finally:
         server.shutdown()
         server.server_close()

@@ -53,8 +53,8 @@ def test_inspector_sessions_are_isolated() -> None:
     sys.modules["serve_inspector"] = mod
     spec.loader.exec_module(mod)
 
-    s1 = mod._get_or_create_session("test-sess-a1")
-    s2 = mod._get_or_create_session("test-sess-b2")
+    s1 = mod._get_or_create_session(None)
+    s2 = mod._get_or_create_session(None)
     assert s1.session_id != s2.session_id
     s1.store.state_version = 5
     assert s2.store.state_version == 0

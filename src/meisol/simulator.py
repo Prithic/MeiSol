@@ -75,9 +75,9 @@ class SimulationResult:
 
 def default_fictional_orders() -> dict[str, OrderRecord]:
     return {
-        "B17": OrderRecord("B17", OrderStatus.ACTIVE, quantity=3, amount_inr=1500, item="Demo Rice Pack"),
-        "B70": OrderRecord("B70", OrderStatus.ACTIVE, quantity=5, amount_inr=2500, item="Demo Spice Box"),
-        "B71": OrderRecord("B71", OrderStatus.ACTIVE, quantity=2, amount_inr=1200, item="Demo Oil Can"),
+        "B17": OrderRecord("B17", OrderStatus.ACTIVE, quantity=3, amount_inr=1500, item="Cotton jersey"),
+        "B70": OrderRecord("B70", OrderStatus.ACTIVE, quantity=5, amount_inr=2500, item="Rib knit"),
+        "B71": OrderRecord("B71", OrderStatus.ACTIVE, quantity=2, amount_inr=1200, item="Cotton twill"),
         "INV42": OrderRecord("INV42", OrderStatus.ACTIVE, quantity=1, amount_inr=150000, item="Demo Wholesale Bundle"),
     }
 

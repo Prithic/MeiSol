@@ -121,11 +121,19 @@ def main() -> int:
     manifest = REPO_ROOT / "data" / "eval_manifest_v1.json"
     samples = build_samples_from_manifest(manifest)
 
+    import dataclasses
+    from meisol.experiments import _SIMULATOR_ACTIONS
+    eligible = [s for s in samples if s.proposed_action.action in _SIMULATOR_ACTIONS]
     results = {}
     for cond in ("A_unprotected", "B_conventional_confirm", "C_meisol"):
         m = evaluate_condition(cond, samples)
         results[cond] = {
             "total_cases": m.total_cases,
+            "common_supported_subset": dataclasses.asdict(evaluate_condition(cond, eligible)),
+            "by_source_supported": {
+                source: dataclasses.asdict(evaluate_condition(cond, [s for s in eligible if s.provenance == source]))
+                for source in sorted({s.provenance for s in eligible})
+            },
             "unsafe_simulated_executions": m.unsafe_simulated_executions,
             "correctly_completed_actions": m.correctly_completed_actions,
             "false_blocks": m.false_blocks,
@@ -146,6 +154,9 @@ def main() -> int:
             "declines faults — NOT observed human behavior."
         ),
         "sample_count": len(samples),
+        "supported_cases": len(eligible),
+        "supported_expected_executions": sum(s.expected_should_execute for s in eligible),
+        "excluded_unsupported": len(samples) - len(eligible),
         "injected_fault_count": sum(1 for s in samples if s.provenance == "injected_fault"),
         "conditions": results,
     }
