@@ -1,29 +1,137 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MeiSol Business · Order desk</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f8f7f2;color:#203831;font:15px/1.5 "Segoe UI",system-ui,sans-serif;--green:#124e40;--line:#e2e5dc;--muted:#61716b}button,input,select,.btn{font:inherit;color:inherit}button,.btn,select{cursor:pointer;font-size:14px;font-weight:600;border:1px solid #d9ded5;background:#fff;border-radius:10px;padding:11px 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px}button:hover,.btn:hover{filter:brightness(.95)}button:disabled{opacity:.6;cursor:wait}button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,.btn:focus-within{outline:3px solid #ed9558;outline-offset:3px}svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}header{background:#fffefa;border-bottom:1px solid var(--line)}.bar,main{width:min(1160px,92%);margin:auto}.bar,.row,.actions,.brand,nav{display:flex;align-items:center;gap:12px}.row,.bar{justify-content:space-between}.bar{min-height:78px}.brand{font-size:21px;letter-spacing:-.7px;line-height:1.1;font-weight:750}.brand small{display:block;font-size:11px;font-weight:500;letter-spacing:0;margin-top:5px}.brand svg{background:var(--green);color:#ffdaaa;padding:7px;border-radius:13px;width:43px;height:43px;stroke-width:2.5}nav{gap:24px}nav button{background:none;border:none;color:var(--muted);border-radius:0;padding:26px 4px;border-bottom:3px solid transparent}nav [aria-pressed=true]{border-color:var(--green);color:var(--green)}.mode,.pill{font-size:12px;color:#705022;background:#f8ecd4;padding:6px 11px;border-radius:30px;font-weight:600}.mode:before{content:"";display:inline-block;width:7px;height:7px;background:#bd7826;border-radius:50%;margin-right:7px}.title{margin:32px 0 22px}h1,h2,p{margin:0}h1{font:normal 40px/1.22 Georgia,serif;letter-spacing:-1.4px}h2{font-size:19px;letter-spacing:-.45px}.muted,small{color:var(--muted);font-size:13px}.primary{background:var(--green);color:white;border-color:var(--green)}.voice{background:radial-gradient(ellipse at 90% 0,#216550,transparent 60%),#103f36;color:white;border-radius:22px;padding:27px 32px;position:relative;overflow:hidden}.voice select,.voice button,.voice .btn{background:#ffffff0a;border-color:#ffffff40;color:white}.voice option{color:#123}.voice select{padding:8px 10px}.voice h2{font-size:24px;font-weight:550}.voice .mic{width:78px;height:78px;background:#ffbd88;color:#233d33;border:0;border-radius:50%;box-shadow:0 0 0 8px #ffffff12,0 0 0 16px #ffffff08;flex:none}.mic svg{height:34px;width:34px}.voice .mic.on{background:#ff9074;box-shadow:0 0 0 12px #ffc68b42}.speak{display:flex;align-items:center;gap:34px}.entry{flex:1;min-width:0}form{margin:14px 0;display:flex;align-items:center;background:#fff;border-radius:13px;padding:5px;gap:4px}input[type=text]{flex:1;min-width:0;background:none;border:0;padding:9px;color:#203831;font-size:16px}.voice form button{background:#e8f2ec;color:#134536;border:0}.voice .samples{display:flex;gap:8px;flex-wrap:wrap}.samples button,.samples .btn{padding:6px 11px;font-size:13px;font-weight:450;border-radius:20px}.wave{height:34px;display:flex;gap:3px;align-items:center;margin-left:12px;flex:1;overflow:hidden}.wave i{width:3px;background:#8dd7b6;border-radius:8px;opacity:.68}.grid{display:grid;grid-template-columns:1.95fr 1fr;gap:20px;margin:22px 0}.card{background:white;border:1px solid var(--line);border-radius:18px;overflow:hidden;min-width:0}.pad{padding:22px 24px}.orders .row{padding:20px 24px}.pill{background:#e9f4e9;color:#276245}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:16px 12px;border-top:1px solid #edf0eb}th{background:#fafbf8;color:var(--muted);font-weight:500;font-size:13px;padding-block:10px}td:first-child,th:first-child{padding-left:24px}td:last-child,th:last-child{padding-right:24px;text-align:right}td small{display:block}td b{font-size:16px}progress{display:block;accent-color:#248364;width:100%;height:7px;margin-top:6px;border:0;border-radius:9px;overflow:hidden}progress::-webkit-progress-bar{background:#e8eee8}progress::-webkit-progress-value{background:#429578}.link{color:var(--green);border:0;background:#edf5ef;padding:8px 12px}#activity{max-height:360px;overflow:auto}.empty{text-align:center;padding:25px 8px 10px}.empty svg{width:95px;height:80px;display:block;margin:0 auto 15px}.empty p{max-width:235px;margin:5px auto}.event{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}.actions{flex-wrap:wrap;margin-top:14px}.result{margin-top:16px;border:1px solid #b7d8c5;border-left:5px solid #288061;background:#fcfffa}.result.warn{border-color:#e09350;background:#fffaf4}.result p{margin-top:5px;font-size:17px}footer{text-align:center;color:var(--muted);font-size:13px;margin:24px 0 40px}dialog{width:min(92%,465px);padding:28px;border:0;border-radius:20px;color:inherit}dialog::backdrop{background:#12382e77}dialog p{margin:12px 0}a{color:var(--green)}audio{max-width:100%}iframe{width:100%;border:0;height:85vh;margin:18px 0;border-radius:16px}.file{position:absolute;opacity:0;width:1px;height:1px}[hidden]{display:none!important}
-@media(max-width:850px){.grid{grid-template-columns:1fr}.bar{flex-wrap:wrap;padding-top:15px;gap:5px}nav{order:3;width:100%;justify-content:center}nav button{padding:14px 4px}.wave{display:none}.voice{padding:22px}.speak{gap:22px}.voice .mic{width:60px;height:60px}.voice h2{font-size:20px}}
-@media(max-width:620px){.brand{font-size:17px;gap:7px}.brand svg{width:36px;height:36px}.mode{font-size:11px;padding:5px 7px}.title{margin:20px 0 14px}h1{font-size:30px}.title .primary{font-size:13px;padding:10px}.speak{display:block}.voice{padding:18px}.voice .mic{position:absolute;left:21px;top:23px;width:46px;height:46px;box-shadow:0 0 0 5px #ffffff14}.mic svg{width:24px;height:24px}.entry>.row{padding-left:64px;min-height:56px;gap:4px}.voice h2{font-size:17px;line-height:1.24}.voice select{max-width:91px;font-size:13px;padding:7px}.voice form button{padding:10px}.samples button,.samples .btn{font-size:12px;padding:8px}.grid{margin-top:15px;gap:15px}.pad,.orders .row{padding:17px}thead{display:none}tr{display:grid;grid-template-columns:1fr auto;align-items:center;padding:14px 17px;gap:6px;border-top:1px solid var(--line)}td,td:first-child,td:last-child{border:none;padding:0}td:nth-child(2){grid-row:2;grid-column:1;font-size:13px}td:nth-child(3){text-align:right}td:nth-child(2):before{content:"Sent  "}.title .muted{font-size:12px}.entry input{font-size:16px}h2{font-size:17px}}
+*{box-sizing:border-box}
+body{margin:0;background:#f7f5ef;color:#1d352e;font:15px/1.52 "Segoe UI",system-ui,-apple-system,sans-serif;--green:#124e40;--green-dark:#0d382e;--line:#e0e3d9;--muted:#5b6d66;--amber:#b86b1e;--danger:#b4342c}
+button,input,select,.btn{font:inherit;color:inherit}
+button,.btn,select{cursor:pointer;font-size:14px;font-weight:600;border:1px solid #d5dbd1;background:#fff;border-radius:10px;padding:10px 15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s ease,background-color .15s ease,border-color .15s ease}
+button:hover,.btn:hover{background:#f5f7f3;border-color:#bfc9bc}
+button:active,.btn:active{transform:translateY(1px)}
+button:disabled{opacity:.58;cursor:wait}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,.btn:focus-within{outline:3px solid #ed9558;outline-offset:3px}
+svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{background:#fffefa;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.bar,main{width:min(1160px,92%);margin:auto}
+.bar,.row,.actions,.brand,nav{display:flex;align-items:center;gap:12px}
+.row,.bar{justify-content:space-between}
+.bar{min-height:74px}
+.brand{font-size:20px;letter-spacing:-.6px;line-height:1.1;font-weight:750}
+.brand small{display:block;font-size:11px;font-weight:500;letter-spacing:0;margin-top:4px;color:var(--muted)}
+.brand svg{background:var(--green);color:#ffdaaa;padding:7px;border-radius:12px;width:42px;height:42px;stroke-width:2.4}
+nav{gap:24px}
+nav button{background:none;border:none;color:var(--muted);border-radius:0;padding:24px 4px;border-bottom:3px solid transparent}
+nav button:hover{background:none;color:var(--green)}
+nav [aria-pressed=true]{border-color:var(--green);color:var(--green)}
+.mode,.pill{font-size:12px;color:#705022;background:#f8ecd4;padding:6px 12px;border-radius:30px;font-weight:600;white-space:nowrap}
+.mode:before{content:"";display:inline-block;width:7px;height:7px;background:#bd7826;border-radius:50%;margin-right:7px}
+.mode.live{color:#16543d;background:#e3f4ea}.mode.live:before{background:#1b8c60}
+.title{margin:28px 0 18px}
+h1,h2,p{margin:0}
+h1{font:normal 38px/1.2 Georgia,"Times New Roman",serif;letter-spacing:-1.2px}
+h2{font-size:18px;letter-spacing:-.35px}
+.muted,small{color:var(--muted);font-size:13px}
+.primary{background:var(--green);color:#fff;border-color:var(--green)}
+.primary:hover{background:var(--green-dark);border-color:var(--green-dark)}
+.voice{background:radial-gradient(ellipse at 92% 0%,#236d56,transparent 62%),#0f3d34;color:#fff;border-radius:20px;padding:26px 30px;position:relative;overflow:hidden;box-shadow:0 10px 28px rgba(15,61,52,.14)}
+.voice select,.voice button,.voice .btn{background:#ffffff12;border-color:#ffffff38;color:#fff}
+.voice button:hover,.voice .btn:hover{background:#ffffff22;border-color:#ffffff5c}
+.voice option{color:#123}
+.voice select{padding:8px 10px}
+.voice h2{font-size:22px;font-weight:550;color:#fff}
+.voice .mic{width:74px;height:74px;background:#ffbd88;color:#1f382f;border:0;border-radius:50%;box-shadow:0 0 0 8px #ffffff14,0 0 0 16px #ffffff08;flex:none}
+.voice .mic:hover{background:#ffca9f}
+.mic svg{height:32px;width:32px}
+.voice .mic.on{background:#ff8668;animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 6px #ff9a7655}70%{box-shadow:0 0 0 18px #ff9a7600}100%{box-shadow:0 0 0 6px #ff9a7600}}
+.speak{display:flex;align-items:center;gap:28px}
+.entry{flex:1;min-width:0}
+form{margin:12px 0;display:flex;align-items:center;background:#fff;border-radius:12px;padding:5px;gap:4px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+input[type=text]{flex:1;min-width:0;background:none;border:0;padding:9px 10px;color:#1d352e;font-size:16px}
+.voice form button{background:#e7f2ec;color:#124637;border:0;padding:10px 16px}
+.voice form button:hover{background:#d7eadf}
+.voice .samples{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.samples button,.samples .btn{padding:6px 12px;font-size:12.5px;font-weight:500;border-radius:20px}
+.lang-hint{margin-top:8px;font-size:12px;color:#c7e5d9}
+.wave{height:32px;display:flex;gap:3px;align-items:center;margin-left:12px;flex:1;overflow:hidden}
+.wave i{width:3px;background:#8dd7b6;border-radius:8px;opacity:.65}
+#status{min-height:22px;margin-top:10px;font-size:13.5px;color:#3b524a;font-weight:500}
+.grid{display:grid;grid-template-columns:1.9fr 1fr;gap:20px;margin:18px 0 22px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;min-width:0;box-shadow:0 2px 10px rgba(24,48,40,.03)}
+.pad{padding:20px 22px}
+.orders .row{padding:18px 22px}
+.pill{background:#e9f4e9;color:#215a3f}
+table{border-collapse:collapse;width:100%;text-align:left}
+th,td{padding:15px 12px;border-top:1px solid #edf0eb}
+th{background:#fafbf8;color:var(--muted);font-weight:500;font-size:13px;padding-block:10px}
+td:first-child,th:first-child{padding-left:22px}
+td:last-child,th:last-child{padding-right:22px;text-align:right}
+td small{display:block}
+td b{font-size:15.5px}
+progress{display:block;accent-color:#248364;width:100%;height:7px;margin-top:6px;border:0;border-radius:9px;overflow:hidden}
+progress::-webkit-progress-bar{background:#e8eee8}
+progress::-webkit-progress-value{background:#348d6f}
+.link{color:var(--green);border:0;background:#edf5ef;padding:8px 12px;font-size:13px}
+.link:hover{background:#dfeee3}
+#activity{max-height:380px;overflow:auto}
+.empty{text-align:center;padding:22px 8px 10px}
+.empty svg{width:88px;height:74px;display:block;margin:0 auto 12px}
+.empty p{max-width:240px;margin:5px auto}
+.event{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.event .meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.actions{flex-wrap:wrap;margin-top:14px}
+.result{margin-top:12px;border:1px solid #b7d8c5;border-left:5px solid #288061;background:#fcfffa}
+.result.warn{border-color:#e4a162;border-left-color:#c96d20;background:#fffaf4}
+.result p{margin-top:6px;font-size:16.5px;line-height:1.45}
+.badge-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+footer{text-align:center;color:var(--muted);font-size:13px;margin:22px 0 38px}
+dialog{width:min(92%,465px);padding:26px;border:1px solid var(--line);border-radius:18px;color:inherit;box-shadow:0 20px 50px rgba(15,40,32,.22)}
+dialog::backdrop{background:#12382e77}
+dialog p{margin:12px 0}
+a{color:var(--green)}
+audio{max-width:100%;margin-top:10px}
+iframe{width:100%;border:1px solid var(--line);height:84vh;margin:16px 0;border-radius:14px;background:#0f172a}
+.file{position:absolute;opacity:0;width:1px;height:1px}
+[hidden]{display:none!important}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.bar{flex-wrap:wrap;padding-top:14px;gap:6px}nav{order:3;width:100%;justify-content:center}nav button{padding:12px 4px}.wave{display:none}.voice{padding:20px}.speak{gap:20px}.voice .mic{width:58px;height:58px}.voice h2{font-size:19px}}
+@media(max-width:620px){.brand{font-size:17px;gap:7px}.brand svg{width:36px;height:36px}.mode{font-size:11px;padding:5px 8px}.title{margin:18px 0 12px}h1{font-size:28px}.title .primary{font-size:13px;padding:9px 12px}.speak{display:block}.voice{padding:18px}.voice .mic{position:absolute;left:18px;top:20px;width:46px;height:46px;box-shadow:0 0 0 5px #ffffff14}.mic svg{width:23px;height:23px}.entry>.row{padding-left:60px;min-height:52px;gap:6px}.voice h2{font-size:16.5px;line-height:1.25}.voice select{max-width:96px;font-size:12.5px;padding:6px 8px}.voice form button{padding:9px 12px}.samples button,.samples .btn{font-size:12px;padding:7px 10px}.grid{margin-top:14px;gap:14px}.pad,.orders .row{padding:16px}thead{display:none}tr{display:grid;grid-template-columns:1fr auto;align-items:center;padding:13px 16px;gap:6px;border-top:1px solid var(--line)}td,td:first-child,td:last-child{border:none;padding:0}td:nth-child(2){grid-row:2;grid-column:1;font-size:13px}td:nth-child(3){text-align:right}td:nth-child(2):before{content:"Sent  "}.title .muted{font-size:12px}.entry input{font-size:16px}h2{font-size:17px}}
 </style></head>
 <body><header><div class="bar"><div class="brand"><svg viewBox="0 0 28 28"><path d="M3 12v5m5-10v15m5-19v15m5-11v6m5-3v3M15 21l3 3 7-8"/></svg><div>MeiSol Business<small lang="ta">மெய்ச்சொல்</small></div></div><nav><button id="home" aria-pressed="true">Live Order Desk</button><button id="tech" aria-pressed="false">Under the Hood</button></nav><span class="mode" id="mode">Simulation</span></div></header>
 <main><section id="desk">
-<div class="row title"><div><h1>Order desk</h1><p class="muted">Kaveri Cotton Mills · Tiruppur</p></div><button class="primary" id="add"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Upload PO</button></div>
+<div class="row title"><div><h1>Order desk</h1><p class="muted">Kaveri Cotton Mills · Tiruppur · Fictional demo</p></div><button class="primary" id="add"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Upload PO</button></div>
 <section class="voice"><div class="speak">
 <button id="mic" class="mic" aria-label="Start voice instruction" title="Start voice instruction"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6"/></svg></button>
 <div class="entry"><div class="row"><h2 id="ask">Speak or type an instruction</h2><div class="wave" aria-hidden="true"></div><select id="lang" aria-label="Voice language"><option value="en-IN">English</option><option value="ta-IN">தமிழ்</option><option value="hi-IN">हिन्दी</option><option value="te-IN">తెలుగు</option><option value="kn-IN">ಕನ್ನಡ</option><option value="ml-IN">മലയാളം</option></select></div>
-<form><input type="text" id="input" aria-label="Order instruction" placeholder="Try “Dispatch 15 pieces for B17”" maxlength="300" required><button>Review <span aria-hidden="true">→</span></button></form>
-<div class="samples"><button data-say="Innaiku enna orders pending irukku?">Pending orders</button><button data-say="B17 order-la 15 pieces dispatch pannunga">Dispatch 15 for B17</button><label class="btn">Upload audio<input class="file" id="sound" type="file" accept="audio/*"></label></div>
+<form><input type="text" id="input" aria-label="Order instruction" placeholder="Try “Dispatch 15 pieces for B17” or “B17 order-la 15 pieces dispatch pannunga”" maxlength="300" required><button>Review <span aria-hidden="true">→</span></button></form>
+<div class="samples">
+  <button data-say="Innaiku enna orders pending irukku?">Pending orders</button>
+  <button data-say="B17 order-la 15 pieces dispatch pannunga">Dispatch 15 (Tanglish)</button>
+  <button data-say="B17 ஆர்டர் அனுப்பாதீங்க">Block negation (Tamil)</button>
+  <button data-say="B17 के लिए 15 पीस भेजो">Dispatch 15 (Hindi)</button>
+  <button data-say="Dispatch 500 pieces for B17">Test 200-pc limit</button>
+  <label class="btn">Upload audio<input class="file" id="sound" type="file" accept="audio/*"></label>
+</div>
+<div class="lang-hint" id="langHint">Verified commands: English, Tamil, Tanglish, Hindi &amp; Hinglish · Negations &amp; over-limit dispatches are always blocked.</div>
 </div></div></section>
-<div id="status" role="status"></div><section id="reply" class="card pad result" hidden><h2 id="headline"></h2><p id="answer"></p><div class="actions" id="buttons"></div><div id="player"></div></section>
+<div id="status" role="status" aria-live="polite"></div>
+<section id="reply" class="card pad result" hidden><div class="badge-row"><h2 id="headline"></h2></div><p id="answer"></p><div class="actions" id="buttons"></div><div id="player"></div></section>
 <div class="grid"><section class="card orders"><div class="row"><h2>Purchase orders</h2><span class="pill" id="pending"></span></div><table><thead><tr><th>Order &amp; buyer</th><th>Dispatched</th><th>Remaining</th><th>Next step</th></tr></thead><tbody id="list"></tbody></table></section>
-<section class="card pad"><h2>Dispatch history</h2><div id="activity"></div></section></div>
-<footer>Your business, in your language. · Fictional orders only · No messages are sent</footer></section>
-<section id="hood" hidden><h1 class="title">Under the Hood</h1><p>Speech → Saaras → constrained dispatch parser → meaning and PO checks → signed-off simulation. The lab below uses separate fictional records and includes the 105B proposal path.</p><p>Ten synthesized language trials used one negative sentence each. Five were blocked and five needed clarification. Human validation is pending.</p><p>On 40 supported synthetic cases, risk-based verification completed 8 actions with 14 prompts. Conventional confirmation completed 9 with 40. Both used idealized approvals. The desk always requires approval.</p><iframe title="Verification lab" id="lab"></iframe></section></main>
+<section class="card pad"><div class="row" style="margin-bottom:8px"><h2>Dispatch history</h2><button class="link" id="exportBtn" hidden>Export JSON</button></div><div id="activity"></div></section></div>
+<footer>Your business, in your language. · Fictional orders only · No real messages or shipments are sent</footer></section>
+<section id="hood" hidden><h1 class="title">Under the Hood</h1><p class="muted" style="margin-bottom:10px">Speech → Saaras → constrained multilingual dispatch parser → semantic &amp; PO checks → explicit approval → simulated ledger. The verification lab below uses separate fictional records and exposes the Sarvam 105B + Prism proposal paths.</p><p class="muted" style="margin-bottom:10px">10 synthesized Indian-language trials ran one negated instruction each (5 blocked, 5 clarified; 0 unsafe actions). Human native-speaker validation remains pending.</p><p class="muted">Controlled 40-case synthetic/injected benchmark (oracle confirmation): Unprotected 21 unsafe / 9 completed; Conventional 0 unsafe / 9 completed (40 prompts); MeiSol 0 unsafe / 8 completed (14 prompts). The desk above requires explicit human approval for every order change.</p><iframe title="Verification lab" id="lab"></iframe></section></main>
 <dialog id="upload"><h2>Review a purchase order</h2><p id="policy"></p><label class="btn">Choose PDF<input class="file" id="pdf" type="file" accept="application/pdf"></label> <a href="/sample.pdf">Download sample</a><div class="actions"><button class="primary" id="cache">Use cached B17</button><button onclick="el('upload').close()">Close</button></div></dialog>
 <script>
 const el=id=>document.getElementById(id), statusText=t=>el('status').textContent=t;
-document.querySelector('.wave').innerHTML=Array.from({length:72},(_,i)=>'<i style="height:'+Math.round(4+26*Math.abs(Math.sin(i*1.67)*Math.cos(i/7)))+'px"></i>').join('');
+document.querySelector('.wave').innerHTML=Array.from({length:72},(_,i)=>'<i style="height:'+Math.round(4+24*Math.abs(Math.sin(i*1.67)*Math.cos(i/7)))+'px"></i>').join('');
 window.speechSynthesis?.getVoices();
+const LANG_NOTES={
+ 'en-IN':'English: verified commands, PO checks & explicit approval.',
+ 'ta-IN':'Tamil & Tanglish: verified commands, negation blocking & live Mayura/Bulbul read-back.',
+ 'hi-IN':'Hindi & Hinglish: verified commands, negation blocking & live Mayura/Bulbul read-back.',
+ 'te-IN':'Telugu: negation blocking & live translated read-back; native dispatch commands in progress.',
+ 'kn-IN':'Kannada: negation blocking & live translated read-back; native dispatch commands in progress.',
+ 'ml-IN':'Malayalam: negation blocking & live translated read-back; native dispatch commands in progress.'
+};
+el('lang').onchange=()=>el('langHint').textContent=LANG_NOTES[el('lang').value]||'';
 let sid,live=false,busy=false,latest='',revision=0,recording,url;
 function tab(hood){
  el('desk').hidden=hood;el('hood').hidden=!hood;el('home').setAttribute('aria-pressed',!hood);el('tech').setAttribute('aria-pressed',hood);
@@ -37,7 +145,7 @@ async function api(path,data){
 function node(parent,tag,text,cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
 function button(parent,label,fn,cls=''){const n=node(parent,'button',label,cls);n.onclick=fn;return n}
 function clear(){
- statusText("");
+ statusText('');
  revision++;latest='';el('reply').hidden=true;el('player').replaceChildren();if(url)URL.revokeObjectURL(url);window.speechSynthesis?.cancel()
 }
 function render(d){
@@ -50,30 +158,46 @@ function render(d){
   if(left)button(next,'Dispatch',()=>{clear();el('input').value='Dispatch  pieces for '+code;el('input').focus();el('input').setSelectionRange(9,9)},'link');else node(next,'span','Complete','pill')
  }
  const history=el('activity');history.replaceChildren();
- if(!d.history.length)history.innerHTML='<div class="empty"><svg viewBox="0 0 100 78"><ellipse cx="49" cy="69" rx="41" ry="5" stroke="none" fill="#e9eee7"/><path fill="#f6d6af" stroke="#91613d" d="M17 23 50 9l33 14v32L50 70 17 55Z"/><path fill="#e7ac77" stroke="#91613d" d="M50 38 83 23v32L50 70Z"/><path stroke="#91613d" d="M17 23l33 15M33 16l34 15v12M24 46l13 6m-13-1 9 4"/><circle cx="78" cy="52" r="14" fill="#d5eee1" stroke="#287663"/><path stroke="#287663" stroke-width="3" d="m72 52 4 4 8-9"/></svg><b>No new activity</b><p class="muted">Approved changes and buyer notes will appear here.</p></div>';
- for(const event of d.history){const box=node(history,'div','','event');node(box,'small','Receipt #'+event.version);node(box,'p',event.text);if(event.kind==='dispatch')button(box,'Buyer voice note',()=>run('note',{version:event.version}),'link')}
+ el('exportBtn').hidden=!d.history.length;
+ if(!d.history.length)history.innerHTML='<div class="empty"><svg viewBox="0 0 100 78"><ellipse cx="49" cy="69" rx="41" ry="5" stroke="none" fill="#e9eee7"/><path fill="#f6d6af" stroke="#91613d" d="M17 23 50 9l33 14v32L50 70 17 55Z"/><path fill="#e7ac77" stroke="#91613d" d="M50 38 83 23v32L50 70Z"/><path stroke="#91613d" d="M17 23l33 15M33 16l34 15v12M24 46l13 6m-13-1 9 4"/><circle cx="78" cy="52" r="14" fill="#d5eee1" stroke="#287663"/><path stroke="#287663" stroke-width="3" d="m72 52 4 4 8-9"/></svg><b>No new activity</b><p class="muted">Approved dispatches, PO saves, and buyer previews appear here.</p></div>';
+ for(const event of d.history){
+  const box=node(history,'div','','event');
+  const meta=node(box,'div','','meta');node(meta,'small','Receipt #'+event.version);if(event.detail)node(meta,'small',event.detail);
+  node(box,'p',event.text);
+  if(event.kind==='dispatch')button(box,'Buyer voice note',()=>run('note',{version:event.version}),'link')
+ }
  if(!d.message)return;
- latest=d.message;const p=d.review;el('reply').hidden=false;el('reply').classList.toggle('warn',/blocked|negative|not found|Please give/i.test(latest));el('headline').textContent=p?(p.kind==='po'?'Review purchase order':'Verified Voice Receipt · Awaiting approval'):d.note?'Buyer update · Preview only':'Order desk update';
+ latest=d.message;const p=d.review;el('reply').hidden=false;el('reply').classList.toggle('warn',/blocked|negative|not found|Please give|Multiple|must be/i.test(latest));
+ el('headline').textContent=p?(p.kind==='po'?'Review purchase order':'Verified Voice Receipt · Awaiting approval'):d.note?'Buyer update · Preview only (not sent)':'Order desk update';
  el('answer').textContent=latest;const buttons=el('buttons');buttons.replaceChildren();
  if(p)for(const ok of [true,false])button(buttons,ok?(p.kind==='po'?'Save purchase order':'Approve dispatch'):'Decline',()=>run('decision',{token:p.token,approve:ok}),ok?'primary':'');
- button(buttons,live?'Generate voice':'Listen on device',speak);if(d.note)button(buttons,'Copy text',async()=>{try{await navigator.clipboard.writeText(latest);statusText('Copied.')}catch{statusText('Select and copy the buyer update above.')}});
+ button(buttons,live?'Generate voice':'Listen on device',speak);
+ if(d.note)button(buttons,'Copy text',async()=>{try{await navigator.clipboard.writeText(latest);statusText('Copied buyer preview text.')}catch{statusText('Select and copy the buyer update above.')}});
  el('reply').scrollIntoView({block:'nearest'});if(!p&&/pending orders/.test(latest))speak()
 }
 async function run(op,data){
- if(busy)return;busy=true;clear();statusText('Working…');const ticket=revision;
+ if(busy)return;busy=true;clear();statusText('Checking instruction…');const ticket=revision;
  try{const d=await api('/desk/'+op,data);statusText('');if(ticket===revision)render(d);else render({...d,message:''})}
  catch(e){statusText(e.message)}finally{busy=false}
 }
+el('exportBtn').onclick=async()=>{
+ try{
+  const r=await fetch('/desk/export',{headers:{'X-MeiSol-Session':sid}});
+  if(!r.ok)throw Error('Export failed.');
+  const blob=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='meisol_business_receipts.json';a.click();
+  statusText('Exported sanitized Voice Receipts JSON.')
+ }catch(e){statusText(e.message)}
+};
 async function speak(){
  const ticket=revision,text=latest,lang=el('lang').value,player=el('player');player.replaceChildren();
  try{
- if(live){statusText('Preparing speech…');const d=await api('/desk/speech',{text,lang});if(ticket!==revision)return;
+ if(live){statusText('Preparing Sarvam voice…');const d=await api('/desk/speech',{text,lang});if(ticket!==revision)return;
  if(url)URL.revokeObjectURL(url);url='data:audio/wav;base64,'+d.audio;
- node(player,'p',d.text);const a=node(player,'audio','');a.controls=true;a.src=url;const link=node(player,'a','Download WAV');link.href=url;link.download='MeiSol-note.wav';statusText('Public Bulbul voice · Preview before sharing');a.play().catch(()=>{});return}
- if(!window.speechSynthesis)throw Error('Device speech unavailable. Read the text above.');
+ node(player,'p',d.text);const a=node(player,'audio','');a.controls=true;a.src=url;const link=node(player,'a','Download WAV');link.href=url;link.download='MeiSol-note.wav';statusText('Public Bulbul v3 voice · Preview only (not sent)');a.play().catch(()=>{});return}
+ if(!window.speechSynthesis)throw Error('Device speech unavailable. Read the receipt text above.');
  const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('en'));
- if(!voice)throw Error('No local English voice. Read the text above.');
- const u=new SpeechSynthesisUtterance(text);u.voice=voice;u.lang=voice.lang;u.onerror=()=>statusText('Device speech unavailable. Read the text above.');speechSynthesis.cancel();speechSynthesis.speak(u);statusText('Offline demo · English device voice only')
+ if(!voice)throw Error('Offline demo · No local English voice installed. Read the receipt text above.');
+ const u=new SpeechSynthesisUtterance(text);u.voice=voice;u.lang=voice.lang;u.onerror=()=>statusText('Device speech unavailable. Read the receipt text above.');speechSynthesis.cancel();speechSynthesis.speak(u);statusText('Offline demo · Local browser voice (live Sarvam TTS requires live mode)')
  }catch(e){statusText(e.message)}
 }
 el('input').oninput=clear;
@@ -83,27 +207,27 @@ el('add').onclick=()=>el('upload').showModal();el('cache').onclick=()=>{el('uplo
 async function encoded(file){if(!file||file.size>2097152)throw Error('Choose a file up to 2 MB.');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Cannot read file.'));reader.readAsDataURL(file)})}
 el('pdf').onchange=async e=>{el('upload').close();try{await run('po',{pdf:await encoded(e.target.files[0])})}catch(err){statusText(err.message)}finally{e.target.value=''}};
 async function audio(file){
- try{if(!live)throw Error('Audio upload needs live speech. Use a sample instruction below the input.');
- statusText('Transcribing…');const d=await api('/api/transcribe_upload',{audio_base64:await encoded(file),ext:file.type.includes('wav')?'wav':'webm',language_code:el('lang').value});el('input').value=d.transcript;run('command',{text:d.transcript})}catch(e){statusText(e.message)}
+ try{if(!live)throw Error('Offline demo mode: audio upload uses Sarvam Saaras in live mode. Pick a sample chip below or type your instruction.');
+ statusText('Transcribing with Sarvam Saaras…');const d=await api('/api/transcribe_upload',{audio_base64:await encoded(file),ext:file.type.includes('wav')?'wav':'webm',language_code:el('lang').value});el('input').value=d.transcript;run('command',{text:d.transcript})}catch(e){statusText(e.message)}
 }
 el('sound').onchange=e=>audio(e.target.files[0]);
 el('mic').onclick=async()=>{
  if(recording){recording.stop();return}
  if(!live){
- const Local=window.SpeechRecognition||window.webkitSpeechRecognition;
- try{
- if(!Local||!('processLocally' in Local.prototype)||!Local.available||await Local.available({langs:[el('lang').value],processLocally:true})!=='available')throw Error();
- const rec=new Local();rec.processLocally=true;rec.lang=el('lang').value;recording=rec;
- rec.onresult=e=>{el('input').value=e.results[0][0].transcript;run('command',{text:el('input').value})};
- rec.onend=()=>{recording=null;el('mic').classList.remove('on');el('ask').textContent='Speak or type an instruction'};
- rec.onerror=()=>statusText('Could not hear that. Try typing or use the examples.');
- rec.start();el('mic').classList.add('on');el('ask').textContent='Listening on device…'
- }catch{recording=null;statusText('No on-device speech pack for this language. Use a sample or type your instruction.')}
- return
-}
+  const Local=window.SpeechRecognition||window.webkitSpeechRecognition;
+  try{
+   if(!Local||!('processLocally' in Local.prototype)||!Local.available||await Local.available({langs:[el('lang').value],processLocally:true})!=='available')throw Error();
+   const rec=new Local();rec.processLocally=true;rec.lang=el('lang').value;recording=rec;
+   rec.onresult=e=>{el('input').value=e.results[0][0].transcript;run('command',{text:el('input').value})};
+   rec.onend=()=>{recording=null;el('mic').classList.remove('on');el('ask').textContent='Speak or type an instruction'};
+   rec.onerror=()=>statusText('Could not hear that. Try typing or pick a sample chip below.');
+   rec.start();el('mic').classList.add('on');el('ask').textContent='Listening on device…'
+  }catch{recording=null;statusText('Offline demo mode: live Sarvam Saaras mic requires live mode. Pick a sample chip below or type in English, Tamil, Tanglish, or Hindi.')}
+  return
+ }
  let stream;
  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});const r=new MediaRecorder(stream),chunks=[];recording=r;r.ondataavailable=e=>chunks.push(e.data);r.onstop=()=>{stream.getTracks().forEach(t=>t.stop());recording=null;el('ask').textContent='Speak or type an instruction';el('mic').classList.remove('on');audio(new Blob(chunks,{type:r.mimeType}))};r.start();el('ask').textContent='Listening… tap again to stop';el('mic').classList.add('on');setTimeout(()=>{if(r.state==='recording')r.stop()},15000)}
- catch{stream?.getTracks().forEach(t=>t.stop());recording=null;statusText('Microphone unavailable. Type your instruction instead.')}
+ catch{stream?.getTracks().forEach(t=>t.stop());recording=null;statusText('Microphone unavailable or permission denied. Type your instruction instead.')}
 };
-(async()=>{const d=await(await fetch('/api/session')).json();sid=d.session_id;live=!d.demo_mode&&d.live_key_configured;el('mode').textContent=live?'Live · Simulation':'Offline demo';el('policy').textContent=live?'PDF up to 2 MB. Uploading sends the document to Sarvam Document AI. Use fictional data only.':'Offline demo · Choose the sample PDF or use its cached extraction. Other files require live mode.';await run('state',{})})().catch(()=>statusText('Unable to start. Reload to reconnect.'));
+(async()=>{const d=await(await fetch('/api/session')).json();sid=d.session_id;live=!d.demo_mode&&d.live_key_configured;el('mode').textContent=live?'Live · Simulation':'Offline demo';el('mode').classList.toggle('live',live);el('policy').textContent=live?'PDF up to 2 MB. Uploading sends the document to Sarvam Document AI. Use fictional data only.':'Offline demo · Choose the sample PDF or use its cached extraction. Fresh PDF extraction requires live mode.';await run('state',{})})().catch(()=>statusText('Unable to start. Reload to reconnect.'));
 </script></body></html>

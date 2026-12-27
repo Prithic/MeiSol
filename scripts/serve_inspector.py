@@ -355,6 +355,21 @@ class InspectorHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/desk/export":
+            sess = self._require_session()
+            if sess is None:
+                return
+            with _LOCK:
+                payload = sess.desk.export_receipts()
+            raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="meisol_business_receipts.json"')
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
         if path == "/api/receipts/export":
             sess = self._require_session()
             if sess is None:
