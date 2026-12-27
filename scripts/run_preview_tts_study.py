@@ -202,7 +202,8 @@ def main() -> int:
     summary = {
         "study": "paired_spoken_receipt_comparison",
         "provenance": "synthesized_roundtrip_pending_human_review",
-        "total_pairs": len(CASES),
+        "total_pairs": len(per_case),
+        "repeats": args.repeats,
         "aggregate": {
             "bulbul_v3": _aggregate(public_rows, "bulbul:v3"),
             "latest_tts_model": _aggregate(preview_rows, "Sarvam's latest TTS model"),

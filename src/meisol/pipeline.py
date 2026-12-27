@@ -82,6 +82,7 @@ def run_text_pipeline(
     stt_result: TranscriptionResult | None = None,
     intent_result: IntentExtractionResult | None = None,
     policy_block: str | None = None,
+    require_confirmation: bool = False,
 ) -> PipelineResult:
     """Run verification, authorization policy, and simulated execution on a transcript."""
     start = time.perf_counter()
@@ -97,6 +98,7 @@ def run_text_pipeline(
         transcript,
         proposed_action,
         explicit_authorization=explicit_auth,
+        require_confirmation=require_confirmation,
     )
     if policy_block is not None:
         verification = replace(

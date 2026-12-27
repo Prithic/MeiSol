@@ -39,7 +39,7 @@ if str(SRC_DIR) not in sys.path:
 from meisol.config import SarvamConfig  # noqa: E402
 from meisol.doc_dictate import compare_with_dictate  # noqa: E402
 from meisol.intent import extract_intent  # noqa: E402
-from meisol.models import Polarity, ProposedAction  # noqa: E402
+from meisol.models import AuthorizationDecision, VerificationResult, Polarity, ProposedAction  # noqa: E402
 from meisol.pipeline import run_text_pipeline  # noqa: E402
 from meisol.prism import assess_ambiguity  # noqa: E402
 from meisol.saaras import transcribe_file  # noqa: E402
@@ -165,8 +165,18 @@ def _serialize_orders(store: SimulatedOrderStore) -> dict[str, dict[str, object]
     }
 
 
-def _binding_key_str(proposed: ProposedAction) -> str:
-    return "|".join("" if p is None else str(p) for p in proposed.binding_key())
+def compare_copy(store, proposed):
+    """Apply the affirmative proposal to a disposable copy without contracts."""
+    copy = SimulatedOrderStore(orders=store.snapshot(), state_version=store.state_version)
+    if proposed.polarity == Polarity.AFFIRMATIVE:
+        copy.apply(proposed, VerificationResult(decision=AuthorizationDecision.ALLOW), session_id="copy")
+    return copy
+
+
+def describe(store, target):
+    order = store.orders.get(target)
+    return f"{target} · {order.status.value} · {order.quantity} pieces" if order else "No matching order"
+
 
 
 def _build_proposed(payload: dict[str, object]) -> ProposedAction:
@@ -405,6 +415,15 @@ class InspectorHandler(BaseHTTPRequestHandler):
         if sess is None:
             return
 
+        if self.path == "/api/verify":
+            payload = body.get("proposed_action", {})
+            if (not isinstance(payload, dict) or not isinstance(body.get("transcript"), str)
+                    or len(body["transcript"]) > 1500
+                    or any(type(body.get(k, False)) is not bool for k in ("use_live_llm", "use_prism"))
+                    or any(v is not None and (type(v) not in (str, int, float) or len(str(v)) > 64) for v in payload.values())
+                    or (payload.get("identifier") is not None and not isinstance(payload["identifier"], str))):
+                self._send_json({"error": "Invalid instruction fields."}, 400)
+                return
         if self.path == "/api/reset":
             with _LOCK:
                 sess.store = SimulatedOrderStore()
@@ -540,6 +559,12 @@ class InspectorHandler(BaseHTTPRequestHandler):
 
             with _LOCK:
                 before = {k: v.status.value for k, v in sess.store.orders.items()}
+                target = (proposed.identifier or "").strip().upper().replace("-", "")
+                if proposed.quantity is not None and (not proposed.quantity.is_finite() or proposed.quantity.adjusted() > 8):
+                    self._send_json({"error": "Invalid quantity."}, 400)
+                    return
+                start = describe(sess.store, target)
+                copy = compare_copy(sess.store, proposed)
                 po_violation = _check_po_constraint(proposed)
                 result = run_text_pipeline(
                     transcript,
@@ -548,6 +573,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     session_id=sess.session_id,
                     source=source,
                     policy_block=po_violation,
+                    require_confirmation=True,
                 )
                 findings = [
                     {"rule": f.rule, "status": f.status.value, "message": f.message}
@@ -561,7 +587,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
 
                 if po_violation:
                     findings.append({"rule": "document_ai_po_constraint", "status": "BLOCK", "message": po_violation})
-                    sem_verdict = "MISMATCH"
+                    # Keep semantic agreement separate from purchase-order policy.
                     auth_decision = "BLOCK"
                     exec_outcome = "NOT_EXECUTED"
                     summary = po_violation
@@ -569,7 +595,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     sess.pending_confirmation = None
                     sess.pending_created_at = 0.0
                     sess.pending_transcript = ""
-                elif auth_decision == "CLARIFY" and sem_verdict == "VERIFIED" and proposed.action == "cancel_order":
+                elif auth_decision == "CLARIFY" and sem_verdict == "VERIFIED" and proposed.action in {"cancel_order", "confirm_order", "update_quantity"} and target in sess.store.orders:
                     sess.challenge = secrets.token_urlsafe(24)
                     sess.pending_confirmation = sess.store.issue_confirmation(
                         proposed, session_id=sess.session_id, confirmed=True
@@ -591,6 +617,10 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     summary=summary,
                     source=source,
                 )
+                receipt["comparison"] = {"before": start, "unchecked": describe(copy, target),
+                                         "protected": describe(sess.store, target)}
+                if not sess.pending_confirmation and auth_decision in ("BLOCK", "CLARIFY"):
+                    receipt["summary"] = po_violation or next((f["message"] for f in findings if f["status"] == auth_decision), summary)
                 pending_key = (
                     sess.challenge
                     if sess.pending_confirmation
@@ -707,6 +737,8 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     store=sess.store,
                     session_id=sess.session_id,
                     confirmation=conf,
+                    require_confirmation=True,
+                    policy_block=_check_po_constraint(conf.bound_action),
                     source="user_confirmed",
                 )
                 receipt = _append_receipt(

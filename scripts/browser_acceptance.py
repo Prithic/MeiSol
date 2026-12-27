@@ -92,10 +92,20 @@ def main():
             wait_for(lambda: evaluate("document.getElementById('ordersBody').textContent.includes('CANCELLED')"))
             assert evaluate("document.querySelector('#verdicts').innerText.includes('ALLOW')")
             print("confirmed cancellation: state changed")
+            evaluate("resetStore()")
+            evaluate("document.querySelector('.hero button').click()")
+            wait_for(lambda: evaluate("document.querySelector('#comparison').innerText.includes('CANCELLED')"))
+            assert evaluate("document.querySelector('#ordersBody tr').cells[1].innerText") == "ACTIVE"
             for width, height, name in [(1440, 1000, "desktop"), (390, 844, "mobile")]:
                 call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
                 shot = call("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True})
                 (OUT / f"{name}.png").write_bytes(base64.b64decode(shot["data"]))
+            evaluate("document.querySelector('.hero button:last-child').click()")
+            wait_for(lambda: evaluate("document.querySelector('#comparison').innerText.includes('15 pieces')"))
+            assert evaluate("document.querySelector('#ordersBody tr').cells[2].innerText") == "3"
+            evaluate("sendConfirm(true)")
+            assert evaluate("document.querySelector('#ordersBody tr').cells[2].innerText") == "15"
+            print("Tanglish comparison and approved update passed")
             ws.close()
         finally:
             if browser:

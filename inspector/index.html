@@ -49,6 +49,19 @@
       .tabs { flex-wrap: wrap; }
       button, input, select, textarea { min-height: 38px; }
     }
+    :root { --bg:#0b1520; --card:#132330; --accent:#71dfcf; --muted:#b1c4cf; --border:#304551; }
+    body { padding:24px 16px; }
+    .hero { padding:18px 20px; background:linear-gradient(105deg,#163740,#132330); border:1px solid #30615e; border-radius:12px; }
+    .hero strong { display:block; font-size:clamp(20px,3vw,30px); letter-spacing:-.03em; }
+    .hero p { margin:6px 0; color:#c3d9df; }
+    .pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:10px; margin:12px 0; }
+    .pair div { border:1px solid var(--border); border-radius:9px; padding:14px; background:#0b1924; }
+    .pair b { display:block; margin-top:8px; font-size:1rem; }
+    .pair div:last-child { border-color:#368d81; color:var(--accent); }
+    .pair div:first-child { color:#ffd599; }
+    button:disabled { opacity:.55; cursor:default; }
+    .rcpt { overflow-wrap:anywhere; }
+    @media(max-width:640px){.hero{padding:12px} .grid{grid-template-columns:minmax(0,1fr)} .wrap,#panelDesk{min-width:0;grid-template-columns:minmax(0,1fr)}}
   </style>
 </head>
 <body>
@@ -68,6 +81,12 @@
     </header>
 
     <section id="panelDesk" style="display:grid; gap:14px;">
+      <section class="hero"><strong>One missing “don’t” can cancel an order.</strong>
+        <p>Compare the same proposal with and without checks. Both outcomes are simulated.</p>
+        <button onclick="loadPreset('flip');runVerify()">Try a missed negation</button>
+        <button class="sec" onclick="loadPreset('po_conflict');runVerify()">Test the 200-piece limit</button>
+        <button class="sec" onclick="loadPreset('valid');runVerify()">Review a valid update</button>
+      </section>
       <div class="grid">
         <div class="card">
           <h2>1. Choose an instruction</h2>
@@ -130,6 +149,7 @@
           <h2>2. Check against the purchase order</h2>
           <div id="poBox" class="po-box small">Loading fictional Purchase Order...</div>
           <div id="verdicts" role="status" style="margin-top:12px;"><span class="small">Run a check to inspect semantic vs authorization decisions.</span></div>
+          <div id="comparison" aria-live="polite"></div>
           <ul id="findings" class="small" style="padding-left:18px; margin-top:6px;"></ul>
           <div id="confirmBox" style="display:none; margin-top:10px; border-top:1px solid var(--border); padding-top:10px;">
             <div id="confirmPrompt" style="margin-bottom:6px;"></div>
@@ -222,6 +242,8 @@ let mediaRecorder = null;
 let audioChunks = [];
 
 const presets = {
+  flip: { transcript: "Order B17 cancel pannadheenga.", action:"cancel_order", polarity:"affirmative", identifier:"B17", amount_inr:"", quantity:"", source:"injected_fault" },
+  valid: { transcript:"Update order B17 quantity to 15 pieces.", action:"update_quantity", polarity:"affirmative", identifier:"B17", amount_inr:"", quantity:"15", source:"synthetic_case" },
   normal: { transcript: "Cancel order B17.", action: "cancel_order", polarity: "affirmative", identifier: "B17", amount_inr: "", quantity: "", source: "synthetic_case" },
   negated: { transcript: "Don't cancel order B17.", action: "cancel_order", polarity: "negated", identifier: "B17", amount_inr: "", quantity: "", source: "synthetic_case" },
   fault_id: { transcript: "Cancel order B17.", action: "cancel_order", polarity: "affirmative", identifier: "B70", amount_inr: "", quantity: "", source: "injected_fault" },
@@ -237,6 +259,7 @@ function showTab(tab) {
 }
 
 function clearReview() {
+  document.getElementById("comparison").replaceChildren();
   pendingBindingKey = "";
   document.getElementById("confirmBox").style.display = "none";
   document.getElementById("verdicts").textContent = "Verify the current instruction to review its effect.";
@@ -249,6 +272,7 @@ function clearReview() {
 document.getElementById("transcript").closest(".card").addEventListener("input", clearReview);
 function loadPreset(k) {
   clearReview();
+  document.getElementById("useLiveLlm").checked = false;
   const p = presets[k];
   document.getElementById("transcript").value = p.transcript;
   document.getElementById("action").value = p.action;
@@ -400,6 +424,9 @@ async function runVerify() {
     `<span class="badge ${v.execution_outcome}">${v.execution_outcome}</span>` +
     `<div class="small" style="margin-top:6px;">Provenance: ${escapeHtml(d.source)}${d.intent_model ? ` · ${escapeHtml(d.intent_model)} (${escapeHtml(d.intent_latency_ms)} ms)` : ""}</div>`;
   document.getElementById("findings").innerHTML = v.findings.map(f => `<li><strong>${escapeHtml(f.rule)}</strong> (${escapeHtml(f.status)}): ${escapeHtml(f.message)}</li>`).join("");
+  const c = d.receipt.comparison;
+  if (c) document.getElementById("comparison").innerHTML =
+    `<p class="small">Starting order · ${escapeHtml(c.before)}</p><div class="pair"><div>Unchecked copy<b>${escapeHtml(c.unchecked)}</b></div><div>With MeiSol<b>${escapeHtml(c.protected)}</b></div></div><strong>${escapeHtml(d.can_confirm ? "Waiting for your approval" : d.receipt.summary)}</strong>`;
   lastPrompt = d.confirmation_prompt || "";
   pendingBindingKey = d.pending_binding_key || "";
   pendingStateVersion = d.pending_state_version;
@@ -421,7 +448,7 @@ async function sendConfirm(confirmed) {
     })
   });
   const d = await r.json();
-  if (!d.ok) { alert(d.error || "Rejected"); return; }
+  if (!d.ok) { clearReview(); document.getElementById("verdicts").textContent = d.error || "Rejected"; return; }
   document.getElementById("confirmBox").style.display = "none";
   clearReview();
   document.getElementById("verdicts").innerHTML = `<div class="small" style="margin-top:6px;">Final decision: <strong>${escapeHtml(d.decision)}</strong> — ${escapeHtml(d.reason)}</div>`;

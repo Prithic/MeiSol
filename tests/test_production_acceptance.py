@@ -257,3 +257,30 @@ def test_live_budget_reservation_is_bounded() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+def test_paired_demo_and_authorized_quantity():
+    server, base, mod = _start_server()
+    try:
+        _, session = _req(base + "/api/session")
+        headers = {"X-MeiSol-Session": session["session_id"]}
+
+        def post(route, **body):
+            return _req(base + "/api/" + route, headers=headers, method="POST", body=body)
+
+        _, flip = post("verify", transcript="Order B17 cancel pannadheenga.",
+                       proposed_action=dict(action="cancel_order", polarity="affirmative", identifier="B17"))
+        pair = flip["receipt"]["comparison"]
+        assert "CANCELLED" in pair["unchecked"] and pair["before"] == pair["protected"]
+        assert flip["receipt"]["authorization_decision"] == "BLOCK"
+        update = dict(transcript="Update order B17 quantity to 15 pieces.",
+                      proposed_action=dict(action="update_quantity", polarity="affirmative", identifier="B17", quantity="15"))
+        _, first = post("verify", **update)
+        _, second = post("verify", **update)
+        assert second["can_confirm"] and second["orders"]["B17"]["quantity"] == 3
+        assert post("confirm", confirmed=True, binding_key=first["pending_binding_key"], expected_state_version=0)[0] == 409
+        status, done = post("confirm", confirmed=True, binding_key=second["pending_binding_key"], expected_state_version=0)
+        assert status == 200 and done["orders"]["B17"]["quantity"] == 15 and done["state_version"] == 1
+        assert done["orders"]["B70"]["quantity"] == 5
+    finally:
+        server.shutdown()
+        server.server_close()

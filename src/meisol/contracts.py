@@ -207,6 +207,7 @@ def verify_action(
     proposed: ProposedAction,
     *,
     explicit_authorization: ExplicitAuthorization | None = None,
+    require_confirmation: bool = False,
 ) -> VerificationResult:
     """Verify a proposed simulated action against a transcript.
 
@@ -619,7 +620,7 @@ def verify_action(
                 ),
             )
         )
-    elif action_key in SENSITIVE_ACTIONS and not _is_bound_authorized(
+    elif (require_confirmation or action_key in SENSITIVE_ACTIONS) and not _is_bound_authorized(
         proposed, explicit_authorization
     ):
         decision = AuthorizationDecision.CLARIFY

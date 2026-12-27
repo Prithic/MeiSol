@@ -109,48 +109,30 @@ python scripts/smoke_preview_tts.py --text "Please confirm before I cancel order
 python scripts/smoke_llm.py --text "Don't cancel order B17."
 ```
 
-## Day 1 live smoke-test log (2026-12-25 IST)
+## The paired demo
 
-Single authenticated smoke tests executed on a local, consented, git-ignored recording (`recordings/private/sample.wav`, expected utterance `"Don't cancel order B17."`). These are connectivity/contract smoke tests only — **not** a benchmark.
+[Judge walkthrough](DEMO.md) · [Strategy and sources](STRATEGY.md) · [Audit](AUDIT.md)
 
-| Integration | Public model | Status | Latency | Summary |
-| --- | --- | --- | ---: | --- |
-| Speech-to-text | `saaras:v4` | Passed (`request_id`: `20261225_cfb478d9-dd49-47c5-87ec-b62fb17ed48a`) | 2409.83 ms | Transcript `"Don't cancel order B17."`, detected `en-IN` (`1.0`), polarity `negated` (matches expected) |
-| Intent extraction + verification | `sarvam-105b` | Passed | 971.27 ms | Extracted `cancel_order` (`polarity: negated`, `identifier: B17`); deterministic check returned `ALLOW` (`simulated_only: true`) |
-| Latest TTS model (private beta) | *(withheld)* | Pending | — | Local preview model configuration not yet added to ignored `local.env` |
+Try a missed negation, test the 200-piece limit, then review and approve a legitimate 15-piece change. The unchecked branch runs the proposal on a disposable snapshot. The protected branch records the order state and decision. The screenshot shows an injected Tanglish error.
 
-## Day 2 Sprint 1 reliability fixes (2026-12-26 IST)
+![Paired simulation](reports/screenshots/desktop.png)
 
-- **Separated verdicts:** `verify_action()` now returns independent `semantic_verdict` (`VERIFIED` / `MISMATCH` / `UNCERTAIN`), `decision` / `authorization` (`ALLOW` / `CLARIFY` / `BLOCK` / `NO_ACTION`), and `execution_outcome` (`SIMULATED_EXECUTED` / `SIMULATED_NO_ACTION` / `NOT_EXECUTED`). A verified negated intent returns `NO_ACTION` and never authorizes execution.
-- **Bound confirmation for sensitive actions:** `cancel_order`, `transfer_money`, `pay_invoice`, `pay_order`, and `dispatch_order` require an `ExplicitAuthorization` bound to the exact `ProposedAction.binding_key()` before returning `ALLOW`.
-- **Action-type, required-field, and invalid-input checks:** Mismatched actions (`"Confirm order B17."` vs `cancel_order`), missing required arguments, negative/zero/non-finite numbers, and empty utterances fail closed.
-- **Contrastive corrections & Indic negation fixes:** Handled `"X, not Y"` and `"Don't ... X; ... Y instead"` clauses, avoided `"order no 17"` negation false positives, added Tanglish negation (`pannadheenga` / `பண்ணாதீங்க`), and extracted spoken Indian-scale amounts (`"one lakh fifty thousand rupees"`).
-- **Preview TTS script hardening:** `scripts/smoke_preview_tts.py` now applies `SARVAM_PREVIEW_TTS_ENDPOINT` via `SarvamAIEnvironment` when set, restricts output paths strictly to `reports/private/`, and detects container format from magic bytes.
-- **Regression suite:** Expanded from 42 baseline tests to **63 passing tests** (including 21 adversarial regression tests).
+```mermaid
+flowchart LR
+ A[Speech] --> B[Saaras transcript] --> C[105B proposal]
+ D[Offline fixture] --> C
+ C --> E[Disposable order copy]
+ C --> F[Semantic checks]
+ F --> G[PO policy]
+ G --> H[Operator approval]
+ H --> I[Simulated store]
+ E --> J[Receipt comparison]
+ I --> J
+```
 
-## Day 2 Sprint 2 unified pipeline & simulator (2026-12-26 IST)
+For integration, call run_text_pipeline with a session-local store, require_confirmation=True and a server-computed policy_block when prohibited. The caller owns challenge expiry and one-use enforcement. Never pass client assertions as authorization. See scripts/serve_inspector.py for the HTTP example. The research harness uses a different risk-based policy. Its oracle results do not measure the interactive desk.
 
-- **Unified pipeline (`src/meisol/pipeline.py`, `scripts/run_pipeline.py`):** Connects `audio -> Saaras -> Sarvam 105B (strict schema validation) -> verify_action -> session-bound authorization -> fictional SimulatedOrderStore`.
-- **Simulated order store (`src/meisol/simulator.py`):** Fictional orders (`B17`, `B70`, `B71`, `INV42`) with before/after state snapshots, monotonic `state_version`, and session-bound confirmations that reject stale or mismatched approvals.
-- **Conflicting active values:** Multiple active amounts, identifiers, or quantities in the same clause now return `UNCERTAIN` / `CLARIFY`.
-- **Evaluation manifest (`data/eval_manifest_v1.json`):** 26 cases spanning English, Tamil, Tanglish, and Hindi/Hinglish with independently defined reference intents (1 human-recorded sample linked so far; 25 marked `unrecorded_prompt`).
-- **Comparative harness (`src/meisol/experiments.py`):** Evaluates Conditions A (unprotected), B (conventional explicit confirmation), and C (MeiSol semantic contracts + risk-based confirmation) without passing reference labels to runtime verification.
-- **Live end-to-end run (`recordings/private/sample.wav`, session `sprint2-live-1`):** `saaras:v4` (`1046.45 ms`, `request_id`: `20261226_649d02c0-a4e3-40ff-86dd-cff15781aa8e`) -> `sarvam-105b` (`688.06 ms`) -> `VERIFIED` / `NO_ACTION` / `SIMULATED_NO_ACTION` (`state_changed: false`, total `1925.35 ms`).
-- **Regression suite:** **73 passed, 0 failed**.
-
-## Day 2 ecosystem expansion, P2 evaluation & Inspector (2026-12-26 IST)
-
-### Verified live Sarvam integrations (`sarvamai 0.1.52`)
-
-| Product | Model | Purpose in MeiSol | Live Result |
-| --- | --- | --- | --- |
-| Saaras | `saaras:v4` | Speech-to-text | Passed (`request_id`: `20261226_649d02c0-a4e3-40ff-86dd-cff15781aa8e`, `en-IN`, `"Don't cancel order B17."`) |
-| Sarvam 105B | `sarvam-105b` | Structured intent extraction | Passed (`cancel_order`, `negated`, `B17`) |
-| Mayura | `mayura:v1` | Cross-language confirmation read-back + token check | `ta-IN`: preserved `B17` (`3816.18 ms`); `hi-IN` with `modern-colloquial` returned English unchanged (`3681.3 ms`, logged as real observed behavior) |
-| Bulbul | `bulbul:v3` | Public spoken confirmation read-back | Passed (`speaker: priya`, `150,572` bytes, verified `wav`, `4753.27 ms`) |
-| Latest TTS model (private beta) | *(withheld)* | Private beta validation | Pending `SARVAM_PREVIEW_TTS_MODEL` in ignored `local.env` |
-
-## Sarvam Integration Matrix (`sarvamai 0.1.52`)
+## Historical Sarvam Integration Matrix (`sarvamai 0.1.52`)
 
 | Product | Model / Endpoint | Role in MeiSol | Source File | Verification Method & Date |
 | --- | --- | --- | --- | --- |
@@ -177,7 +159,7 @@ Generated fictional fixture `data/fixtures/tiruppur_po_B17.pdf` (Kaveri Cotton M
 - `total_amount_inr`: `150000` (confidence `0.987`)
 - Conflict demo (`"Update order B17 quantity to 500 pieces."` vs extracted PO `200`): **`MISMATCH` / `BLOCK`**
 
-## Indian Language Live Round-Trip Matrix (10/10 Languages, 2026-12-27 IST)
+## Historical Indian Language Live Round-Trip Matrix (10/10 Languages, 2026-12-27 IST)
 
 Executed via `scripts/run_lang_matrix.py` on `"Please do not cancel order B17."` (`Mayura v1` -> `Bulbul v3 WAV` -> `Saaras v4` -> `Sarvam 105B` -> `verify_action`). **Provenance:** `synthesized_roundtrip_pending_human_review` (does **not** replace human native-speaker recordings).
 
