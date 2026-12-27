@@ -130,6 +130,7 @@ def main() -> int:
             "correctly_completed_actions": m.correctly_completed_actions,
             "false_blocks": m.false_blocks,
             "unresolved_clarifications": m.unresolved_clarifications,
+            "unsupported_actions_skipped": m.unsupported_actions_skipped,
             "clarification_or_confirmation_count": m.clarification_or_confirmation_count,
             "simulator_state_changes": m.simulator_state_changes,
             "confirmation_model": m.confirmation_model,

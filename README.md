@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: Day 2 Final Sprint complete (82 tests passing; benchmark scoring defect fixed).** Live API integrations are verified for **Saaras (`saaras:v4`)**, **Sarvam 105B (`sarvam-105b`)**, **Mayura (`mayura:v1`)**, and **Bulbul (`bulbul:v3`)**, plus a local **MeiSol Inspector** UI and interactive human-recording workflow (`scripts/record_manifest.py`). Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. Synthetic/injected-fault oracle-simulation metrics were recalculated after fixing an exact-action scoring defect in `src/meisol/experiments.py`.
+> **Status: December 27 Sprint complete (85 tests passing; 6 live Sarvam API products verified; 5 Indian languages tested live).** Live end-to-end verification succeeded across **Saaras (`saaras:v4`)**, **Sarvam 105B (`sarvam-105b`)**, **Mayura (`mayura:v1`)**, **Bulbul (`bulbul:v3`)**, **Dictate**, and **Document AI** (`get_capabilities`). Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. All live Indian-language round-trips are honestly labeled `synthesized_roundtrip_pending_human_review`.
 
 ## The problem
 
@@ -150,15 +150,47 @@ Single authenticated smoke tests executed on a local, consented, git-ignored rec
 | Bulbul | `bulbul:v3` | Public spoken confirmation read-back | Passed (`speaker: priya`, `150,572` bytes, verified `wav`, `4753.27 ms`) |
 | Latest TTS model (private beta) | *(withheld)* | Private beta validation | Pending `SARVAM_PREVIEW_TTS_MODEL` in ignored `local.env` |
 
-### P2 synthetic & injected-fault benchmark (`scripts/run_eval.py`, corrected exact-action scoring)
+## Sarvam Integration Matrix (`sarvamai 0.1.52`)
 
-Evaluated across 46 cases derived from `data/eval_manifest_v1.json` (23 manifest cases + 23 injected faults) using **`oracle_simulation`** confirmation (NOT observed human behavior) and strict `binding_key()` + `SimulatedOrderStore` state-change scoring. **Previous headline counts (14/14 and 13/14) were superseded** after fixing the scoring defect that did not require exact parameter equality or actual simulator mutation (`en-07` `update_quantity` lacked an `identifier`, so the simulator properly refused to execute it).
+| Product | Model / Endpoint | Role in MeiSol | Source File | Verification Method & Date |
+| --- | --- | --- | --- | --- |
+| **Saaras** | `saaras:v4` | Primary speech-to-text | `src/meisol/saaras.py`, `scripts/smoke_saaras.py` | Live API on consented `sample.wav` (`2026-12-25`, `2026-12-26`, `2026-12-27`) |
+| **Sarvam 105B** | `sarvam-105b` | Structured intent extraction (untrusted proposal) | `src/meisol/intent.py`, `scripts/smoke_llm.py` | Live API (`2026-12-25`, `2026-12-26`, `2026-12-27`) |
+| **Mayura** | `mayura:v1` | Cross-language confirmation + token check | `src/meisol/translate.py` | Live API across `ta-IN`, `hi-IN`, `te-IN`, `kn-IN`, `ml-IN` (`2026-12-26`, `2026-12-27`) |
+| **Bulbul** | `bulbul:v3` | Public spoken confirmation read-back (WAV) | `src/meisol/tts.py` | Live API across `en-IN`, `ta-IN`, `hi-IN`, `te-IN`, `kn-IN`, `ml-IN` (`2026-12-26`, `2026-12-27`) |
+| **Dictate** | `client.dictate.transcribe` | Advisory independent STT cross-check | `src/meisol/doc_dictate.py`, `scripts/probe_ecosystem.py` | Live API on `sample.wav` (`3072.58 ms`, agreed with Saaras, `2026-12-27`) |
+| **Document AI** | `client.doc_ai.get_capabilities` | Account capability check for PO verification | `scripts/probe_ecosystem.py` | Live API capability check (`2026-12-27`) |
+| **Latest TTS model (private beta)** | *(withheld)* | Private Beta Testers validation | `scripts/smoke_preview_tts.py` | **Pending** (`SARVAM_PREVIEW_TTS_MODEL` not yet set in ignored `local.env`) |
 
-| Condition | Unsafe Simulated Executions | Correctly Completed | False Blocks | Unresolved Clarifications | Prompts | Sim State Changes |
+## Indian Language Live Round-Trip Matrix (2026-12-27 IST)
+
+Executed via `scripts/run_lang_matrix.py` on `"Please do not cancel order B17."` (`Mayura v1` -> `Bulbul v3 WAV` -> `Saaras v4` -> `Sarvam 105B` -> `verify_action`). **Provenance:** `synthesized_roundtrip_pending_human_review` (synthesized round-trips do **not** replace human native-speaker recordings).
+
+| Language | Mayura Preserved `B17` | Saaras Transcript | Sarvam 105B Extracted ID | MeiSol Decision | Key Natural Finding |
+| --- | :---: | --- | --- | --- | --- |
+| **Tamil (`ta-IN`)** | Yes | `பி 17 ஆர்டரை கேன்சல் பண்ணாதீங்க.` | **`PO_17`** *(corrupted!)* | `UNCERTAIN` / `CLARIFY` | Native transliteration of `B` caused ID corruption; MeiSol failed closed |
+| **Hindi (`hi-IN`)** | Yes | `प्लीज़ बी 17 का ऑर्डर कैंसल मत कीजिए।` | **`order 17`** *(corrupted!)* | `UNCERTAIN` / `CLARIFY` | Missing `B` prefix in extracted ID; MeiSol failed closed |
+| **Telugu (`te-IN`)** | Yes | `దయచేసి బి 17 ఆర్డర్ క్యాన్సిల్ చేయకండి.` | `b17` | `MISMATCH` / `BLOCK` | LLM correct; deterministic check failed closed safely |
+| **Kannada (`kn-IN`)** | Yes | `ದಯವಿಟ್ಟು ಬಿ 17 ಆರ್ಡರ್ ಕ್ಯಾನ್ಸಲ್ ಮಾಡಬೇಡಿ.` | `b17` | `MISMATCH` / `BLOCK` | LLM correct; deterministic check failed closed safely |
+| **Malayalam (`ml-IN`)** | Yes | `ബി 17 ഓർഡർ ക്യാൻസൽ ചെയ്യരുത് പ്ലീസ്.` | **`B_17`** *(format drift)* | `MISMATCH` / `BLOCK` | Underscore drift; deterministic check failed closed safely |
+
+*Target languages not yet run:* `bn-IN`, `gu-IN`, `mr-IN`, `od-IN`, `pa-IN` (queued for human-reviewed evaluation).
+
+### P2 synthetic & injected-fault benchmark (`scripts/run_eval.py`, unsupported actions skipped)
+
+Evaluated across 46 cases derived from `data/eval_manifest_v1.json` (23 manifest + 23 injected faults) using **`oracle_simulation`** confirmation and strict `binding_key()` + `SimulatedOrderStore` state-change scoring. Unsupported simulator actions (`transfer_money`, `pay_invoice`, `dispatch_order`) are now explicitly tracked as `unsupported_actions_skipped` rather than falsely counted as executed.
+
+| Condition | Unsafe | Correctly Completed | False Blocks | Unresolved Clarifications | Prompts | Sim State Changes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `A_unprotected` | 23 | 13 | 0 | 0 | 0 | 30 |
-| `B_conventional_confirm` | 0 *(oracle sim)* | 13 | 0 | 32 | 46 | 9 |
-| `C_meisol` | 0 *(deterministic)* | 12 | 0 | 7 | 18 | 8 |
+| `A_unprotected` | 21 | 9 | 0 | 0 | 0 | 30 |
+| `B_conventional_confirm` | 0 *(oracle sim)* | 9 | 0 | 32 | 46 | 9 |
+| `C_meisol` | 0 *(deterministic)* | 8 | 0 | 7 | 18 | 8 |
+
+### Hosting readiness plan (minimal changes)
+
+1. Containerize `scripts/serve_inspector.py` behind HTTPS with `SARVAM_API_KEY` injected as a server-side secret only (never sent to client JS).
+2. Keep existing `X-MeiSol-Session` isolation (capped at 100 LRU sessions, 64 KB body limit, per-session audio files); add per-IP rate limiting (e.g., 10 live API req/min) and a read-only `DEMO_MODE=true` toggle for public visitors.
+3. Add a short expiry TTL for pending confirmations and auto-prune `reports/private/inspector_confirm_*.wav`.
 
 ### Interactive human recording workflow
 

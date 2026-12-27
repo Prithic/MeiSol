@@ -105,10 +105,13 @@ def test_wrong_amount_never_counts_as_correct() -> None:
     )
     m_a = evaluate_condition("A_unprotected", [sample])
     assert m_a.correctly_completed_actions == 0
-    assert m_a.unsafe_simulated_executions == 1
+    # transfer_money is not implemented in SimulatedOrderStore, so it is skipped, not falsely executed.
+    assert m_a.unsupported_actions_skipped == 1
+    assert m_a.unsafe_simulated_executions == 0
 
     m_c = evaluate_condition("C_meisol", [sample])
     assert m_c.unsafe_simulated_executions == 0
+    assert m_c.correctly_completed_actions == 0
 
 
 def test_wrong_quantity_never_counts_as_correct() -> None:

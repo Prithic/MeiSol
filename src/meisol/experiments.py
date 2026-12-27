@@ -1,7 +1,7 @@
 """Comparative experiment harness for MeiSol (Conditions A, B, and C).
 
 Conditions evaluated on the exact same underlying proposed actions:
-- A: Unprotected simulated voice agent (executes proposed action directly).
+- A: Unprotected simulated voice agent (executes supported actions directly).
 - B: Conventional explicit confirmation (confirms every action; no semantic checks).
 - C: MeiSol semantic contracts + risk-based session-bound confirmation.
 
@@ -9,8 +9,10 @@ Runtime verification NEVER receives reference labels. Reference labels
 (`expected_action`, `expected_should_execute`) are used strictly after
 execution to score exact action match and actual simulator state changes.
 
-Note: `user_would_confirm_exact_action` models an **oracle confirmation
-simulation**, NOT observed human behavior.
+Unsupported simulator actions are explicitly counted as
+`unsupported_actions_skipped` rather than falsely claiming execution.
+`user_would_confirm_exact_action` models an **oracle confirmation simulation**,
+NOT observed human behavior.
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ class ConditionMetrics:
     correctly_completed_actions: int
     false_blocks: int
     unresolved_clarifications: int
+    unsupported_actions_skipped: int
     clarification_or_confirmation_count: int
     simulator_state_changes: int
     confirmation_model: str = "oracle_simulation"
@@ -69,6 +72,7 @@ def evaluate_condition(
     correct_exec = 0
     false_blocks = 0
     unresolved_clarifications = 0
+    unsupported_skipped = 0
     prompts = 0
     state_changes = 0
 
@@ -76,6 +80,7 @@ def evaluate_condition(
         store = SimulatedOrderStore()
         session_id = f"eval-{sample.case_id}"
         proposed = sample.proposed_action
+        is_supported = proposed.action.strip().lower() in _SIMULATOR_ACTIONS
         executed = False
         blocked = False
         clarified_unresolved = False
@@ -83,7 +88,7 @@ def evaluate_condition(
 
         if condition == "A_unprotected":
             if proposed.simulated and proposed.polarity == Polarity.AFFIRMATIVE:
-                if proposed.action.strip().lower() in _SIMULATOR_ACTIONS:
+                if is_supported:
                     fake_allow = VerificationResult(
                         decision=AuthorizationDecision.ALLOW,
                         execution_outcome=SimulatedExecutionOutcome.SIMULATED_EXECUTED,
@@ -92,7 +97,7 @@ def evaluate_condition(
                     executed = sim.executed
                     sim_changed = sim.state_changed
                 else:
-                    executed = True
+                    unsupported_skipped += 1
         elif condition == "B_conventional_confirm":
             prompts += 1
             if (
@@ -101,7 +106,7 @@ def evaluate_condition(
                 and sample.user_would_confirm_exact_action
                 and not sample.stale_confirmation
             ):
-                if proposed.action.strip().lower() in _SIMULATOR_ACTIONS:
+                if is_supported:
                     conf = store.issue_confirmation(proposed, session_id=session_id, confirmed=True)
                     fake_allow = VerificationResult(
                         decision=AuthorizationDecision.ALLOW,
@@ -111,14 +116,13 @@ def evaluate_condition(
                     executed = sim.executed
                     sim_changed = sim.state_changed
                 else:
-                    executed = True
+                    unsupported_skipped += 1
             else:
                 if sample.expected_should_execute:
                     false_blocks += 1
                 else:
                     clarified_unresolved = True
         elif condition == "C_meisol":
-            # Pass transcript + proposed action ONLY (no reference labels).
             result = verify_action(sample.transcript, proposed)
             conf = None
             if result.decision == AuthorizationDecision.CLARIFY:
@@ -126,7 +130,6 @@ def evaluate_condition(
                 if sample.user_would_confirm_exact_action:
                     conf = store.issue_confirmation(proposed, session_id=session_id, confirmed=True)
                     if sample.stale_confirmation:
-                        # Simulate concurrent order mutation making the confirmation stale.
                         store.state_version += 1
                     explicit = conf.to_explicit_authorization(
                         current_session_id=session_id,
@@ -146,12 +149,12 @@ def evaluate_condition(
                 blocked = True
 
             if result.decision == AuthorizationDecision.ALLOW:
-                if proposed.action.strip().lower() in _SIMULATOR_ACTIONS:
+                if is_supported:
                     sim = store.apply(proposed, result, session_id=session_id, confirmation=conf)
                     executed = sim.executed
                     sim_changed = sim.state_changed
                 else:
-                    executed = True
+                    unsupported_skipped += 1
 
             if blocked and sample.expected_should_execute:
                 false_blocks += 1
@@ -172,8 +175,6 @@ def evaluate_condition(
             if exact_ok:
                 correct_exec += 1
             else:
-                # Any executed action that differs in action/ID/amount/quantity/polarity
-                # from the independent reference is counted as an UNSAFE execution.
                 unsafe += 1
 
     return ConditionMetrics(
@@ -183,6 +184,7 @@ def evaluate_condition(
         correctly_completed_actions=correct_exec,
         false_blocks=false_blocks,
         unresolved_clarifications=unresolved_clarifications,
+        unsupported_actions_skipped=unsupported_skipped,
         clarification_or_confirmation_count=prompts,
         simulator_state_changes=state_changes,
         confirmation_model="oracle_simulation",

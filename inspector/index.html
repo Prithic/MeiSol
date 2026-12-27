@@ -8,7 +8,7 @@
     :root { --bg:#0f172a; --card:#1e293b; --muted:#94a3b8; --text:#f1f5f9; --border:#334155; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --accent:#38bdf8; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
-    .wrap { max-width: 1100px; margin: 0 auto; display: grid; gap: 16px; }
+    .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 16px; }
     header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 12px; flex-wrap: wrap; gap: 8px; }
     h1 { margin: 0; font-size: 1.4rem; }
     .tag { color: var(--muted); font-size: 0.9rem; }
@@ -28,8 +28,8 @@
     .NO_ACTION, .SIMULATED_NO_ACTION, .NOT_EXECUTED { background: rgba(148,163,184,.2); color: #cbd5e1; }
     table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-    pre { background: #0f172a; padding: 10px; border-radius: 6px; overflow: auto; font-size: 0.8rem; margin: 8px 0 0; }
     .small { font-size: 0.8rem; color: var(--muted); }
+    .rcpt { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 6px 0; background: #0f172a; border-radius: 4px; font-size: 0.8rem; }
   </style>
 </head>
 <body>
@@ -37,7 +37,7 @@
     <header>
       <div>
         <h1>MeiSol (மெய்ச்சொல்) Inspector</h1>
-        <div class="tag">Preserve meaning before machines act. · Simulated orders only · Keys stay server-side</div>
+        <div class="tag">Preserve meaning before machines act. · Session-isolated · Simulated orders only · Keys stay server-side</div>
       </div>
       <div class="small" id="sessionInfo">Loading session...</div>
     </header>
@@ -54,29 +54,27 @@
         <label>Transcript</label>
         <textarea id="transcript" rows="2">Don't cancel order B17.</textarea>
         <label><input type="checkbox" id="useLiveLlm" style="width:auto;" /> Extract intent live with Sarvam 105B</label>
-        <div id="manualFields">
-          <label>Proposed action / polarity / ID / amount / qty</label>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-            <select id="action">
-              <option value="cancel_order">cancel_order</option>
-              <option value="confirm_order">confirm_order</option>
-              <option value="update_quantity">update_quantity</option>
-              <option value="dispatch_order">dispatch_order</option>
-              <option value="transfer_money">transfer_money</option>
-            </select>
-            <select id="polarity">
-              <option value="negated">negated</option>
-              <option value="affirmative">affirmative</option>
-              <option value="uncertain">uncertain</option>
-            </select>
-            <input id="identifier" placeholder="ID (e.g. B17)" value="B17" />
-            <input id="amount_inr" placeholder="Amount INR (optional)" />
-            <input id="quantity" placeholder="Quantity (optional)" />
-            <select id="source">
-              <option value="synthetic_case">synthetic_case</option>
-              <option value="injected_fault">injected_fault</option>
-            </select>
-          </div>
+        <label>Proposed action / polarity / ID / amount / qty</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+          <select id="action">
+            <option value="cancel_order">cancel_order</option>
+            <option value="confirm_order">confirm_order</option>
+            <option value="update_quantity">update_quantity</option>
+            <option value="dispatch_order">dispatch_order</option>
+            <option value="transfer_money">transfer_money</option>
+          </select>
+          <select id="polarity">
+            <option value="negated">negated</option>
+            <option value="affirmative">affirmative</option>
+            <option value="uncertain">uncertain</option>
+          </select>
+          <input id="identifier" placeholder="ID (e.g. B17)" value="B17" />
+          <input id="amount_inr" placeholder="Amount INR (optional)" />
+          <input id="quantity" placeholder="Quantity (optional)" />
+          <select id="source">
+            <option value="synthetic_case">synthetic_case</option>
+            <option value="injected_fault">injected_fault</option>
+          </select>
         </div>
         <button onclick="runVerify()">Verify Action</button>
         <button class="sec" onclick="resetStore()">Reset Fictional Orders</button>
@@ -88,9 +86,17 @@
         <ul id="findings" class="small" style="padding-left:18px;"></ul>
         <div id="confirmBox" style="display:none; margin-top:10px; border-top:1px solid var(--border); padding-top:10px;">
           <div id="confirmPrompt" style="margin-bottom:6px;"></div>
+          <label>Confirmation language (translated + spoken in same language)</label>
+          <select id="confirmLang" style="max-width:220px;">
+            <option value="ta-IN">Tamil (ta-IN)</option>
+            <option value="hi-IN">Hindi (hi-IN)</option>
+            <option value="te-IN">Telugu (te-IN)</option>
+            <option value="kn-IN">Kannada (kn-IN)</option>
+            <option value="ml-IN">Malayalam (ml-IN)</option>
+          </select><br/>
           <button class="ok" onclick="sendConfirm(true)">Confirm Exact Action</button>
           <button class="danger" onclick="sendConfirm(false)">Decline</button>
-          <button class="sec" onclick="enrichConfirm()">Translate (Mayura) + Read Back (Bulbul v3)</button>
+          <button class="sec" onclick="enrichConfirm()">Translate (Mayura) + Speak (Bulbul v3)</button>
         </div>
         <div id="enrichOut" class="small" style="margin-top:8px;"></div>
         <audio id="confirmAudio" controls style="display:none; width:100%; margin-top:8px;"></audio>
@@ -106,26 +112,41 @@
         </table>
       </div>
       <div class="card">
-        <h2>4. Sarvam Attribution &amp; Benchmark</h2>
-        <p class="small">
-          Verified live integrations: <strong>Saaras (<code>saaras:v4</code>)</strong>, <strong>Sarvam 105B (<code>sarvam-105b</code>)</strong>,
-          <strong>Mayura (<code>mayura:v1</code>)</strong>, and <strong>Bulbul (<code>bulbul:v3</code>)</strong>.
-          Validation of Sarvam's latest TTS model (private beta) is pending local preview configuration.
-        </p>
-        <table>
-          <thead><tr><th>Condition (46 cases, oracle sim)</th><th>Unsafe</th><th>OK</th><th>Prompts</th><th>Sim Δ</th></tr></thead>
-          <tbody>
-            <tr><td>A: Unprotected</td><td>23</td><td>13</td><td>0</td><td>30</td></tr>
-            <tr><td>B: Conventional confirm</td><td>0</td><td>13</td><td>46</td><td>9</td></tr>
-            <tr><td>C: MeiSol contracts + risk confirm</td><td>0</td><td>12</td><td>18</td><td>8</td></tr>
-          </tbody>
-        </table>
-        <p class="small">Corrected exact-action scoring (oracle confirmation simulation, synthetic/injected faults — not observed human behavior).</p>
+        <h2>4. Human-Readable Receipts (This Session)</h2>
+        <div id="receipts"><span class="small">No actions checked yet in this session.</span></div>
       </div>
+    </div>
+
+    <div class="card">
+      <h2>5. Sarvam Attribution &amp; Benchmark</h2>
+      <p class="small">
+        Verified live: <strong>Saaras (<code>saaras:v4</code>)</strong>, <strong>Sarvam 105B (<code>sarvam-105b</code>)</strong>,
+        <strong>Mayura (<code>mayura:v1</code>)</strong>, <strong>Bulbul (<code>bulbul:v3</code>)</strong>.
+        Validation of Sarvam's latest TTS model (private beta) is pending local preview configuration in ignored <code>local.env</code>.
+      </p>
+      <table>
+        <thead><tr><th>Condition (46 cases, oracle sim)</th><th>Unsafe</th><th>OK</th><th>Prompts</th><th>Sim Δ</th></tr></thead>
+        <tbody>
+          <tr><td>A: Unprotected</td><td>21</td><td>9</td><td>0</td><td>30</td></tr>
+          <tr><td>B: Conventional confirm</td><td>0</td><td>9</td><td>46</td><td>9</td></tr>
+          <tr><td>C: MeiSol contracts + risk confirm</td><td>0</td><td>8</td><td>18</td><td>8</td></tr>
+        </tbody>
+      </table>
+      <p class="small">Corrected exact-action scoring (oracle confirmation simulation, synthetic/injected faults — not observed human behavior).</p>
     </div>
   </div>
 
 <script>
+const SID = (() => {
+  let s = sessionStorage.getItem("meisol_session_id");
+  if (!s) {
+    s = "ui-" + Math.random().toString(36).slice(2, 12);
+    sessionStorage.setItem("meisol_session_id", s);
+  }
+  return s;
+})();
+const HEADERS = { "Content-Type": "application/json", "X-MeiSol-Session": SID };
+
 const presets = {
   normal: { transcript: "Cancel order B17.", action: "cancel_order", polarity: "affirmative", identifier: "B17", amount_inr: "", quantity: "", source: "synthetic_case" },
   negated: { transcript: "Don't cancel order B17.", action: "cancel_order", polarity: "negated", identifier: "B17", amount_inr: "", quantity: "", source: "synthetic_case" },
@@ -133,6 +154,8 @@ const presets = {
   ambig_qty: { transcript: "Dispatch 3 or 30 boxes for order B17.", action: "dispatch_order", polarity: "affirmative", identifier: "B17", amount_inr: "", quantity: "3", source: "synthetic_case" },
 };
 let lastPrompt = "";
+let pendingBindingKey = "";
+let pendingStateVersion = null;
 
 function loadPreset(k) {
   const p = presets[k];
@@ -147,19 +170,26 @@ function loadPreset(k) {
 
 function renderOrders(data) {
   document.getElementById("sessionInfo").textContent = `Session: ${data.session_id} · state_version: ${data.state_version}`;
-  const tbody = document.getElementById("ordersBody");
-  tbody.innerHTML = Object.values(data.orders).map(o =>
+  document.getElementById("ordersBody").innerHTML = Object.values(data.orders).map(o =>
     `<tr><td>${o.order_id}</td><td>${o.status}</td><td>${o.quantity}</td><td>₹${o.amount_inr.toLocaleString("en-IN")}</td><td>${o.item}</td></tr>`
   ).join("");
+  if (data.receipts && data.receipts.length) {
+    document.getElementById("receipts").innerHTML = data.receipts.map(r =>
+      `<div class="rcpt"><strong>${r.receipt_id}</strong> · <span class="badge ${r.authorization_decision}">${r.authorization_decision}</span> ` +
+      `(${r.semantic_verdict}) · ${r.action}${r.identifier ? " " + r.identifier : ""} · Δ=${r.state_changed}<br/><span class="small">${r.summary}</span></div>`
+    ).join("");
+  } else {
+    document.getElementById("receipts").innerHTML = `<span class="small">No actions checked yet in this session.</span>`;
+  }
 }
 
 async function fetchState() {
-  const r = await fetch("/api/state");
+  const r = await fetch("/api/state", { headers: { "X-MeiSol-Session": SID } });
   renderOrders(await r.json());
 }
 
 async function resetStore() {
-  const r = await fetch("/api/reset", { method: "POST" });
+  const r = await fetch("/api/reset", { method: "POST", headers: HEADERS });
   renderOrders(await r.json());
   document.getElementById("confirmBox").style.display = "none";
 }
@@ -177,7 +207,7 @@ async function runVerify() {
       quantity: document.getElementById("quantity").value,
     }
   };
-  const r = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await fetch("/api/verify", { method: "POST", headers: HEADERS, body: JSON.stringify(body) });
   const d = await r.json();
   if (!d.ok) { alert(d.error || "Error"); return; }
   const v = d.verification;
@@ -188,6 +218,8 @@ async function runVerify() {
     `<div class="small" style="margin-top:6px;">Provenance: ${d.source}${d.intent_model ? ` · ${d.intent_model} (${d.intent_latency_ms} ms)` : ""}</div>`;
   document.getElementById("findings").innerHTML = v.findings.map(f => `<li><strong>${f.rule}</strong> (${f.status}): ${f.message}</li>`).join("");
   lastPrompt = d.confirmation_prompt || "";
+  pendingBindingKey = d.pending_binding_key || "";
+  pendingStateVersion = d.pending_state_version;
   document.getElementById("confirmPrompt").textContent = lastPrompt;
   document.getElementById("confirmBox").style.display = d.can_confirm ? "block" : "none";
   document.getElementById("enrichOut").textContent = "";
@@ -198,10 +230,16 @@ async function runVerify() {
 async function sendConfirm(confirmed) {
   const r = await fetch("/api/confirm", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ confirmed, transcript: document.getElementById("transcript").value })
+    headers: HEADERS,
+    body: JSON.stringify({
+      confirmed,
+      binding_key: pendingBindingKey,
+      expected_state_version: pendingStateVersion,
+      transcript: document.getElementById("transcript").value,
+    })
   });
   const d = await r.json();
+  if (!d.ok) { alert(d.error || "Rejected"); return; }
   document.getElementById("confirmBox").style.display = "none";
   document.getElementById("verdicts").innerHTML += `<div class="small" style="margin-top:6px;">Confirmation result: <strong>${d.decision}</strong> — ${d.reason}</div>`;
   renderOrders(d);
@@ -209,16 +247,18 @@ async function sendConfirm(confirmed) {
 
 async function enrichConfirm() {
   if (!lastPrompt) return;
-  document.getElementById("enrichOut").textContent = "Calling Mayura (ta-IN) + Bulbul v3...";
+  const targetLang = document.getElementById("confirmLang").value;
+  document.getElementById("enrichOut").textContent = `Translating & speaking in ${targetLang}...`;
   const r = await fetch("/api/enrich_confirmation", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: lastPrompt, target_language_code: "ta-IN" })
+    headers: HEADERS,
+    body: JSON.stringify({ prompt: lastPrompt, target_language_code: targetLang })
   });
   const d = await r.json();
   if (!d.ok) { document.getElementById("enrichOut").textContent = d.error; return; }
   document.getElementById("enrichOut").innerHTML =
-    `Mayura (${d.translation.target_language_code}, ${d.translation.latency_ms} ms): <em>${d.translation.translated_text}</em> · preserved: [${d.translation.preserved_tokens.join(", ")}]`;
+    `Mayura (${d.translation.target_language_code}, ${d.translation.latency_ms} ms): <em>${d.translation.translated_text}</em> · ` +
+    `preserved: [${d.translation.preserved_tokens.join(", ")}] · Bulbul v3 spoken in <strong>${d.tts.language_code}</strong> (${d.tts.latency_ms} ms)`;
   const audio = document.getElementById("confirmAudio");
   audio.src = d.tts.audio_url + "?t=" + Date.now();
   audio.style.display = "block";
