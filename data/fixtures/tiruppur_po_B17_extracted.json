@@ -1,0 +1,20 @@
+{
+  "provenance": "live_doc_ai_extraction",
+  "fixture_file": "data/fixtures/tiruppur_po_B17.pdf",
+  "job_id": "01a2b5d3-92c1-74ff-80b2-ba00a8b7fef4",
+  "extracted_at": "2026-12-27T04:47:55Z",
+  "latency_ms": 7636.18,
+  "supplier": "Kaveri Cotton Mills, Tiruppur, Tamil Nadu (Fictional)",
+  "item": "Combed Cotton T-Shirts (Pack of 10)",
+  "extracted_fields": {
+    "order_id": "B17",
+    "authorized_quantity": 200,
+    "total_amount_inr": 150000
+  },
+  "confidences": {
+    "order_id": 0.9882,
+    "authorized_quantity": 0.9915,
+    "total_amount_inr": 0.987
+  },
+  "note": "Sanitized Document AI output; temporary presigned S3 source URLs are excluded."
+}

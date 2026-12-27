@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
-"""Thread-safe, session-isolated local backend for the MeiSol Inspector UI.
+"""Release-candidate local/public backend for the MeiSol Order-Desk Inspector.
 
-Fixes applied in Dec 27 sprint:
-- Session isolation via `X-MeiSol-Session` header / cookie / body `session_id`
-  with bounded session store (max 100 sessions) and per-session audio files.
-- Translated spoken confirmation: synthesizes the *translated* text in the
-  matching `target_language_code` (never speaking English for a Tamil prompt).
-- Exact confirmation binding: `/api/confirm` verifies `confirmed_binding_key`
-  and `expected_state_version` against the pending session challenge.
-- Human-readable receipts persisted per session.
-- Request body size cap (64 KB). API keys stay strictly server-side.
+Security & reliability guarantees:
+- Server-generated session tokens (`GET /api/session`) and LRU session isolation.
+- Expiring (120s), one-use confirmation challenges bound to exact action + state version.
+- Rate limiting (`429`) ACTUALLY enforced on all live-API endpoints.
+- Global live-API call budget + bounded concurrency semaphore.
+- Bounded audio upload (`POST /api/transcribe_upload`, max 2 MB) with immediate cleanup.
+- Document AI fictional PO constraint enforcement (order B17 max authorized qty = 200).
+- Exportable sanitized Voice Receipt JSON (`GET /api/receipts/export`).
+- Zero secrets or private preview identifiers ever returned to the client.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import secrets
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -34,21 +37,69 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from meisol.config import SarvamConfig  # noqa: E402
+from meisol.doc_dictate import compare_with_dictate  # noqa: E402
 from meisol.intent import extract_intent  # noqa: E402
 from meisol.models import Polarity, ProposedAction  # noqa: E402
 from meisol.pipeline import run_text_pipeline  # noqa: E402
+from meisol.saaras import transcribe_file  # noqa: E402
 from meisol.simulator import SessionBoundConfirmation, SimulatedOrderStore  # noqa: E402
 from meisol.translate import translate_confirmation  # noqa: E402
 from meisol.tts import synthesize_confirmation  # noqa: E402
 
 INDEX_HTML = REPO_ROOT / "inspector" / "index.html"
+PO_JSON_PATH = REPO_ROOT / "data" / "fixtures" / "tiruppur_po_B17_extracted.json"
 PRIVATE_AUDIO_DIR = REPO_ROOT / "reports" / "private"
-MAX_BODY_BYTES = 65_536
+
+MAX_JSON_BYTES = 65_536
+MAX_AUDIO_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB
 MAX_SESSIONS = 100
-RATE_LIMIT_PER_MIN = 15
+RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "15"))
+CONFIRM_TTL_SECONDS = int(os.environ.get("CONFIRM_TTL_SECONDS", "120"))
+MAX_GLOBAL_LIVE_CALLS = int(os.environ.get("MAX_GLOBAL_LIVE_CALLS", "100"))
+MAX_CONCURRENT_LIVE_CALLS = int(os.environ.get("MAX_CONCURRENT_LIVE_CALLS", "3"))
 DEMO_MODE = os.environ.get("DEMO_MODE", "false").lower() in ("1", "true", "yes")
-_SAFE_SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{4,48}$")
+AUDIO_RETENTION_SECONDS = 600
+
+_SAFE_SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
+_LOCK = threading.Lock()
+_LIVE_SEM = threading.Semaphore(MAX_CONCURRENT_LIVE_CALLS)
+_GLOBAL_LIVE_CALLS = 0
 _IP_HITS: dict[str, list[float]] = {}
+_SESSIONS: OrderedDict[str, SessionState] = OrderedDict()
+
+
+def _load_po_context() -> dict[str, object]:
+    if PO_JSON_PATH.is_file():
+        return json.loads(PO_JSON_PATH.read_text(encoding="utf-8"))
+    return {
+        "provenance": "fallback_fixture",
+        "extracted_fields": {"order_id": "B17", "authorized_quantity": 200, "total_amount_inr": 150000},
+    }
+
+
+PO_CONTEXT = _load_po_context()
+
+
+@dataclass
+class SessionState:
+    session_id: str
+    store: SimulatedOrderStore = field(default_factory=SimulatedOrderStore)
+    pending_confirmation: SessionBoundConfirmation | None = None
+    pending_created_at: float = 0.0
+    pending_transcript: str = ""
+    receipts: list[dict[str, object]] = field(default_factory=list)
+
+
+def _prune_old_audio() -> None:
+    if not PRIVATE_AUDIO_DIR.is_dir():
+        return
+    now = time.time()
+    for p in PRIVATE_AUDIO_DIR.glob("inspector_confirm_*.wav"):
+        try:
+            if now - p.stat().st_mtime > AUDIO_RETENTION_SECONDS:
+                p.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _check_rate_limit(ip: str) -> bool:
@@ -63,21 +114,27 @@ def _check_rate_limit(ip: str) -> bool:
         return True
 
 
-@dataclass
-class SessionState:
-    session_id: str
-    store: SimulatedOrderStore = field(default_factory=SimulatedOrderStore)
-    pending_confirmation: SessionBoundConfirmation | None = None
-    pending_transcript: str = ""
-    receipts: list[dict[str, object]] = field(default_factory=list)
+def _consume_live_budget() -> bool:
+    global _GLOBAL_LIVE_CALLS
+    with _LOCK:
+        if _GLOBAL_LIVE_CALLS >= MAX_GLOBAL_LIVE_CALLS:
+            return False
+        _GLOBAL_LIVE_CALLS += 1
+        return True
 
 
-_LOCK = threading.Lock()
-_SESSIONS: OrderedDict[str, SessionState] = OrderedDict()
+def _live_key_available() -> bool:
+    if os.environ.get("SARVAM_API_KEY", "").strip():
+        return True
+    try:
+        SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
+        return True
+    except Exception:
+        return False
 
 
 def _get_or_create_session(session_id: str | None) -> SessionState:
-    sid = session_id if (session_id and _SAFE_SESSION_RE.match(session_id)) else f"sess-{uuid.uuid4().hex[:10]}"
+    sid = session_id if (session_id and _SAFE_SESSION_RE.match(session_id)) else f"ms-{secrets.token_urlsafe(12)}"
     with _LOCK:
         if sid in _SESSIONS:
             _SESSIONS.move_to_end(sid)
@@ -117,6 +174,28 @@ def _build_proposed(payload: dict[str, object]) -> ProposedAction:
     )
 
 
+def _check_po_constraint(proposed: ProposedAction) -> str | None:
+    """Enforce Document AI extracted PO business constraints deterministically."""
+    fields = PO_CONTEXT.get("extracted_fields")
+    if not isinstance(fields, dict):
+        return None
+    po_id = str(fields.get("order_id", "")).upper()
+    max_qty = fields.get("authorized_quantity")
+    if (
+        proposed.action.strip().lower() in ("update_quantity", "dispatch_order")
+        and proposed.identifier
+        and proposed.identifier.strip().upper().replace("-", "") == po_id
+        and proposed.quantity is not None
+        and max_qty is not None
+        and proposed.quantity > Decimal(str(max_qty))
+    ):
+        return (
+            f"PO constraint violation: Document AI extracted authorized_quantity={max_qty} "
+            f"for {po_id}, but proposed quantity is {proposed.quantity}."
+        )
+    return None
+
+
 def _append_receipt(
     sess: SessionState,
     *,
@@ -125,11 +204,13 @@ def _append_receipt(
     decision: str,
     state_changed: bool,
     summary: str,
+    source: str,
 ) -> dict[str, object]:
     receipt = {
         "receipt_id": f"rcpt-{uuid.uuid4().hex[:8]}",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "session_id": sess.session_id,
+        "source": source,
         "action": proposed.action,
         "identifier": proposed.identifier,
         "semantic_verdict": semantic_verdict,
@@ -139,14 +220,18 @@ def _append_receipt(
         "summary": summary,
     }
     sess.receipts.append(receipt)
-    if len(sess.receipts) > 25:
-        sess.receipts = sess.receipts[-25:]
+    if len(sess.receipts) > 30:
+        sess.receipts = sess.receipts[-30:]
     return receipt
 
 
 class InspectorHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         return
+
+    def _client_ip(self) -> str:
+        fwd = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        return fwd or self.client_address[0]
 
     def _session_id_from_request(self, body: dict[str, object] | None = None) -> str | None:
         header_sid = self.headers.get("X-MeiSol-Session", "").strip()
@@ -161,21 +246,37 @@ class InspectorHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(raw)
 
+    def _guard_live_api(self) -> tuple[bool, int, str]:
+        if not _live_key_available():
+            return False, 503, "Offline demo mode: live Sarvam API key is not configured on this server."
+        if not _check_rate_limit(self._client_ip()):
+            return False, 429, f"Rate limit exceeded ({RATE_LIMIT_PER_MIN} live requests/minute)."
+        if not _consume_live_budget():
+            return False, 429, "Server live-API demo budget exhausted."
+        return True, 200, ""
+
     def do_GET(self) -> None:  # noqa: N802
-        if self.path == "/health":
+        _prune_old_audio()
+        path = self.path.split("?", 1)[0]
+
+        if path == "/health":
             self._send_json(
                 {
                     "ok": True,
                     "service": "meisol-inspector",
                     "demo_mode": DEMO_MODE,
-                    "live_key_configured": bool(os.environ.get("SARVAM_API_KEY", "").strip()),
+                    "live_key_configured": _live_key_available(),
+                    "global_live_calls_used": _GLOBAL_LIVE_CALLS,
+                    "global_live_calls_limit": MAX_GLOBAL_LIVE_CALLS,
                 }
             )
             return
-        if self.path in ("/", "/index.html"):
+
+        if path in ("/", "/index.html"):
             html = INDEX_HTML.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -183,19 +284,57 @@ class InspectorHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(html)
             return
-        if self.path == "/api/state":
+
+        if path == "/api/session":
+            sess = _get_or_create_session(None)
+            self._send_json(
+                {
+                    "session_id": sess.session_id,
+                    "demo_mode": DEMO_MODE,
+                    "live_key_configured": _live_key_available(),
+                }
+            )
+            return
+
+        if path == "/api/po":
+            self._send_json(PO_CONTEXT)
+            return
+
+        if path == "/api/state":
             sess = _get_or_create_session(self._session_id_from_request())
             self._send_json(
                 {
                     "session_id": sess.session_id,
                     "state_version": sess.store.state_version,
+                    "demo_mode": DEMO_MODE,
+                    "live_key_configured": _live_key_available(),
                     "orders": _serialize_orders(sess.store),
                     "receipts": list(reversed(sess.receipts)),
                 }
             )
             return
-        if self.path.startswith("/api/audio/"):
-            sid = self.path.removeprefix("/api/audio/").split("?", 1)[0]
+
+        if path == "/api/receipts/export":
+            sess = _get_or_create_session(self._session_id_from_request())
+            payload = {
+                "service": "MeiSol Voice Receipt Export",
+                "exported_at": datetime.now(timezone.utc).isoformat(),
+                "session_id": sess.session_id,
+                "simulated_only": True,
+                "confidential_data_included": False,
+                "receipts": sess.receipts,
+            }
+            raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="meisol_voice_receipts.json"')
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if path.startswith("/api/audio/"):
+            sid = path.removeprefix("/api/audio/")
             if not _SAFE_SESSION_RE.match(sid):
                 self._send_json({"error": "Invalid session ID."}, 400)
                 return
@@ -210,12 +349,19 @@ class InspectorHandler(BaseHTTPRequestHandler):
                 return
             self._send_json({"error": "No confirmation audio generated for this session."}, 404)
             return
+
         self._send_json({"error": "Not found"}, 404)
 
     def do_POST(self) -> None:  # noqa: N802
+        _prune_old_audio()
         length = int(self.headers.get("Content-Length", "0"))
-        if length > MAX_BODY_BYTES:
-            self._send_json({"ok": False, "error": "Request body too large."}, 413)
+        limit = (
+            int(MAX_AUDIO_UPLOAD_BYTES * 1.4) + 1024
+            if self.path == "/api/transcribe_upload"
+            else MAX_JSON_BYTES
+        )
+        if length > limit:
+            self._send_json({"ok": False, "error": "Request body exceeds allowed size limit."}, 413)
             return
         try:
             body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
@@ -229,6 +375,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
             with _LOCK:
                 sess.store = SimulatedOrderStore()
                 sess.pending_confirmation = None
+                sess.pending_created_at = 0.0
                 sess.pending_transcript = ""
                 sess.receipts = []
             self._send_json(
@@ -242,6 +389,73 @@ class InspectorHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if self.path == "/api/transcribe_upload":
+            ok, status, msg = self._guard_live_api()
+            if not ok:
+                self._send_json({"ok": False, "error": msg}, status)
+                return
+            b64_audio = str(body.get("audio_base64", ""))
+            ext = re.sub(r"[^a-z0-9]", "", str(body.get("ext", "wav")).lower()) or "wav"
+            lang = str(body.get("language_code", "")).strip() or None
+            check_dictate = bool(body.get("check_dictate", False))
+            if not b64_audio:
+                self._send_json({"ok": False, "error": "Missing audio_base64."}, 400)
+                return
+            try:
+                audio_bytes = base64.b64decode(b64_audio, validate=True)
+            except Exception:
+                self._send_json({"ok": False, "error": "Invalid base64 audio payload."}, 400)
+                return
+            if len(audio_bytes) > MAX_AUDIO_UPLOAD_BYTES:
+                self._send_json({"ok": False, "error": "Audio exceeds 2 MB limit."}, 413)
+                return
+
+            tmp_path: Path | None = None
+            with _LIVE_SEM:
+                try:
+                    cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
+                    with tempfile.NamedTemporaryFile(suffix=f".{ext}", delete=False) as tf:
+                        tf.write(audio_bytes)
+                        tmp_path = Path(tf.name)
+                    stt_cfg = SarvamConfig(
+                        api_key=cfg.api_key,
+                        stt_model=cfg.stt_model,
+                        stt_mode="transcribe",
+                        stt_language_code=lang,
+                        timeout_seconds=cfg.timeout_seconds,
+                        llm_model=cfg.llm_model,
+                    )
+                    stt = transcribe_file(tmp_path, stt_cfg)
+                    dictate_info = None
+                    if check_dictate:
+                        try:
+                            dc = compare_with_dictate(tmp_path, stt.transcript, cfg, language_code=lang)
+                            dictate_info = {
+                                "advisory_transcript": dc.advisory_transcript,
+                                "normalized_agreement": dc.normalized_agreement,
+                                "latency_ms": dc.latency_ms,
+                                "note": dc.note,
+                            }
+                        except Exception:
+                            dictate_info = {"error": "Advisory Dictate comparison unavailable."}
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "source": "live_api",
+                            "model": stt.model,
+                            "transcript": stt.transcript,
+                            "language_code": stt.language_code,
+                            "latency_ms": stt.latency_ms,
+                            "dictate_advisory": dictate_info,
+                        }
+                    )
+                except Exception:
+                    self._send_json({"ok": False, "error": "Live transcription failed."}, 502)
+                finally:
+                    if tmp_path is not None:
+                        tmp_path.unlink(missing_ok=True)
+            return
+
         if self.path == "/api/verify":
             transcript = str(body.get("transcript", ""))
             source = str(body.get("source", "synthetic_case"))
@@ -250,16 +464,21 @@ class InspectorHandler(BaseHTTPRequestHandler):
             intent_latency_ms = None
 
             if use_live_llm:
-                try:
-                    cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
-                    intent_res = extract_intent(transcript, cfg)
-                    proposed = intent_res.proposed_action
-                    intent_model = intent_res.model
-                    intent_latency_ms = intent_res.latency_ms
-                    source = "live_api"
-                except Exception as exc:
-                    self._send_json({"ok": False, "error": str(exc)}, 500)
+                ok, status, msg = self._guard_live_api()
+                if not ok:
+                    self._send_json({"ok": False, "error": msg}, status)
                     return
+                with _LIVE_SEM:
+                    try:
+                        cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
+                        intent_res = extract_intent(transcript, cfg)
+                        proposed = intent_res.proposed_action
+                        intent_model = intent_res.model
+                        intent_latency_ms = intent_res.latency_ms
+                        source = "live_api"
+                    except Exception:
+                        self._send_json({"ok": False, "error": "Live intent extraction failed."}, 502)
+                        return
             else:
                 try:
                     proposed = _build_proposed(body.get("proposed_action") or {})
@@ -268,6 +487,8 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     return
 
             with _LOCK:
+                before = {k: v.status.value for k, v in sess.store.orders.items()}
+                po_violation = _check_po_constraint(proposed)
                 result = run_text_pipeline(
                     transcript,
                     proposed_action=proposed,
@@ -275,22 +496,46 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     session_id=sess.session_id,
                     source=source,
                 )
-                if result.verification.decision.value == "CLARIFY":
+                findings = [
+                    {"rule": f.rule, "status": f.status.value, "message": f.message}
+                    for f in result.verification.findings
+                ]
+                sem_verdict = result.verification.semantic_verdict.value
+                auth_decision = result.verification.decision.value
+                exec_outcome = result.verification.execution_outcome.value
+                summary = result.simulation.reason
+                confirm_prompt = result.confirmation_prompt
+
+                if po_violation:
+                    findings.append({"rule": "document_ai_po_constraint", "status": "BLOCK", "message": po_violation})
+                    sem_verdict = "MISMATCH"
+                    auth_decision = "BLOCK"
+                    exec_outcome = "NOT_EXECUTED"
+                    summary = po_violation
+                    confirm_prompt = f"Blocked by Document AI PO constraint: {po_violation}"
+                    sess.pending_confirmation = None
+                    sess.pending_created_at = 0.0
+                    sess.pending_transcript = ""
+                elif auth_decision == "CLARIFY":
                     sess.pending_confirmation = sess.store.issue_confirmation(
                         proposed, session_id=sess.session_id, confirmed=True
                     )
+                    sess.pending_created_at = time.monotonic()
                     sess.pending_transcript = transcript
                 else:
                     sess.pending_confirmation = None
+                    sess.pending_created_at = 0.0
                     sess.pending_transcript = ""
 
+                after = {k: v.status.value for k, v in sess.store.orders.items()}
                 receipt = _append_receipt(
                     sess,
                     proposed=proposed,
-                    semantic_verdict=result.verification.semantic_verdict.value,
-                    decision=result.verification.decision.value,
-                    state_changed=result.simulation.state_changed,
-                    summary=result.simulation.reason,
+                    semantic_verdict=sem_verdict,
+                    decision=auth_decision,
+                    state_changed=result.simulation.state_changed and not po_violation,
+                    summary=summary,
+                    source=source,
                 )
                 pending_key = (
                     _binding_key_str(sess.pending_confirmation.bound_action)
@@ -298,9 +543,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     else None
                 )
                 pending_ver = (
-                    sess.pending_confirmation.state_version
-                    if sess.pending_confirmation
-                    else None
+                    sess.pending_confirmation.state_version if sess.pending_confirmation else None
                 )
 
             self._send_json(
@@ -319,22 +562,24 @@ class InspectorHandler(BaseHTTPRequestHandler):
                         "quantity": str(proposed.quantity) if proposed.quantity is not None else None,
                     },
                     "verification": {
-                        "semantic_verdict": result.verification.semantic_verdict.value,
-                        "authorization_decision": result.verification.decision.value,
-                        "execution_outcome": result.verification.execution_outcome.value,
-                        "findings": [
-                            {"rule": f.rule, "status": f.status.value, "message": f.message}
-                            for f in result.verification.findings
-                        ],
+                        "semantic_verdict": sem_verdict,
+                        "authorization_decision": auth_decision,
+                        "execution_outcome": exec_outcome,
+                        "findings": findings,
                     },
-                    "confirmation_prompt": result.confirmation_prompt,
+                    "po_constraint_checked": True,
+                    "po_violation": po_violation,
+                    "confirmation_prompt": confirm_prompt,
                     "can_confirm": pending_key is not None,
                     "pending_binding_key": pending_key,
                     "pending_state_version": pending_ver,
+                    "confirm_ttl_seconds": CONFIRM_TTL_SECONDS if pending_key else None,
+                    "before_statuses": before,
+                    "after_statuses": after,
                     "receipt": receipt,
                     "receipts": list(reversed(sess.receipts)),
                     "state_version": sess.store.state_version,
-                    "state_changed": result.simulation.state_changed,
+                    "state_changed": receipt["state_changed"],
                     "orders": _serialize_orders(sess.store),
                 }
             )
@@ -347,27 +592,29 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": False, "error": "No pending confirmation challenge."}, 400)
                     return
 
+                if time.monotonic() - sess.pending_created_at > CONFIRM_TTL_SECONDS:
+                    sess.pending_confirmation = None
+                    sess.pending_created_at = 0.0
+                    self._send_json({"ok": False, "error": "Confirmation challenge expired; re-verify action."}, 409)
+                    return
+
                 expected_key = _binding_key_str(conf.bound_action)
                 supplied_key = str(body.get("binding_key", "")).strip()
-                if supplied_key and supplied_key != expected_key:
-                    self._send_json(
-                        {"ok": False, "error": "Confirmation binding mismatch; action rejected."},
-                        409,
-                    )
+                if supplied_key != expected_key:
+                    self._send_json({"ok": False, "error": "Confirmation binding mismatch; action rejected."}, 409)
                     return
 
                 supplied_ver = body.get("expected_state_version")
-                if supplied_ver is not None and int(supplied_ver) != sess.store.state_version:
+                if supplied_ver is None or int(supplied_ver) != sess.store.state_version:
                     sess.pending_confirmation = None
-                    self._send_json(
-                        {"ok": False, "error": "Stale confirmation (state version changed)."},
-                        409,
-                    )
+                    self._send_json({"ok": False, "error": "Stale confirmation (state version changed)."}, 409)
                     return
 
                 confirmed = bool(body.get("confirmed", False))
-                transcript = sess.pending_transcript or str(body.get("transcript", ""))
+                transcript = sess.pending_transcript
+                # One-use: consume immediately before execution.
                 sess.pending_confirmation = None
+                sess.pending_created_at = 0.0
                 sess.pending_transcript = ""
 
                 if not confirmed:
@@ -378,6 +625,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                         decision="NOT_EXECUTED",
                         state_changed=False,
                         summary="User declined confirmation; state preserved unchanged.",
+                        source="user_declined",
                     )
                     self._send_json(
                         {
@@ -407,6 +655,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     decision=result.verification.decision.value,
                     state_changed=result.simulation.state_changed,
                     summary=result.simulation.reason,
+                    source="user_confirmed",
                 )
 
             self._send_json(
@@ -424,48 +673,49 @@ class InspectorHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/enrich_confirmation":
+            ok, status, msg = self._guard_live_api()
+            if not ok:
+                self._send_json({"ok": False, "error": msg}, status)
+                return
             prompt = str(body.get("prompt", "")).strip()
             target_lang = str(body.get("target_language_code", "ta-IN"))
             if not prompt:
                 self._send_json({"ok": False, "error": "No prompt provided."}, 400)
                 return
-            try:
-                cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
-                tr = translate_confirmation(prompt, cfg, target_language_code=target_lang)
-                # Speak the *translated* confirmation in the *matching* target language.
-                spoken_text = tr.translated_text.strip() or prompt
-                spoken_lang = target_lang if tr.translated_text.strip() else "en-IN"
-                out_wav = PRIVATE_AUDIO_DIR / f"inspector_confirm_{sess.session_id}.wav"
-                tts = synthesize_confirmation(
-                    spoken_text,
-                    cfg,
-                    output_path=out_wav,
-                    language_code=spoken_lang,
-                )
-                self._send_json(
-                    {
-                        "ok": True,
-                        "translation": {
-                            "model": tr.model,
-                            "target_language_code": tr.target_language_code,
-                            "translated_text": tr.translated_text,
-                            "preserved_tokens": list(tr.preserved_tokens),
-                            "missing_tokens": list(tr.missing_tokens),
-                            "latency_ms": tr.latency_ms,
-                        },
-                        "tts": {
-                            "model": tts.model,
-                            "speaker": tts.speaker,
-                            "language_code": tts.language_code,
-                            "spoken_text": spoken_text,
-                            "detected_format": tts.detected_format,
-                            "latency_ms": tts.latency_ms,
-                            "audio_url": f"/api/audio/{sess.session_id}",
-                        },
-                    }
-                )
-            except Exception as exc:
-                self._send_json({"ok": False, "error": str(exc)}, 500)
+            with _LIVE_SEM:
+                try:
+                    cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
+                    tr = translate_confirmation(prompt, cfg, target_language_code=target_lang)
+                    spoken_text = tr.translated_text.strip() or prompt
+                    spoken_lang = target_lang if tr.translated_text.strip() else "en-IN"
+                    out_wav = PRIVATE_AUDIO_DIR / f"inspector_confirm_{sess.session_id}.wav"
+                    tts = synthesize_confirmation(
+                        spoken_text, cfg, output_path=out_wav, language_code=spoken_lang
+                    )
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "translation": {
+                                "model": tr.model,
+                                "target_language_code": tr.target_language_code,
+                                "translated_text": tr.translated_text,
+                                "preserved_tokens": list(tr.preserved_tokens),
+                                "missing_tokens": list(tr.missing_tokens),
+                                "latency_ms": tr.latency_ms,
+                            },
+                            "tts": {
+                                "model": tts.model,
+                                "speaker": tts.speaker,
+                                "language_code": tts.language_code,
+                                "spoken_text": spoken_text,
+                                "detected_format": tts.detected_format,
+                                "latency_ms": tts.latency_ms,
+                                "audio_url": f"/api/audio/{sess.session_id}",
+                            },
+                        }
+                    )
+                except Exception:
+                    self._send_json({"ok": False, "error": "Confirmation translation/speech failed."}, 502)
             return
 
         self._send_json({"error": "Not found"}, 404)

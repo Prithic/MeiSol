@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: Day 3 Sprint 2 complete (100 tests passing; 7 live Sarvam API products verified; 10/10 Indian languages tested live).** Verified live integrations now include **Saaras (`saaras:v4`)**, **Sarvam 105B (`sarvam-105b`)**, **Mayura (`mayura:v1`)**, **Bulbul (`bulbul:v3`)**, **Sarvam's latest TTS model** (private beta, sanitized results only), **Dictate**, and **Document AI** (real PO extraction job completed). All live Indian-language round-trips are honestly labeled `synthesized_roundtrip_pending_human_review`.
+> **Status: Day 3 Sprint 3 Release Candidate (103 tests passing; 7 live Sarvam API products verified; 10/10 Indian languages tested live).** The Inspector order desk (`scripts/serve_inspector.py` + `inspector/index.html`) now includes browser mic recording, bounded audio upload with optional Dictate cross-check, Document AI fictional PO constraint enforcement, expiring one-use confirmations, rate limiting, global live-API budget guards, and exportable sanitized Voice Receipts. Private beta validation of Sarvam's latest TTS model is complete (sanitized aggregate results only).
 
 ## The problem
 
@@ -170,8 +170,17 @@ Single authenticated smoke tests executed on a local, consented, git-ignored rec
 | --- | ---: | ---: |
 | Cases succeeded | 10 / 10 | 10 / 10 |
 | Avg TTS latency (min–max) | 1833.1 ms (944.5–5470.1 ms) | **1169.5 ms** (763.0–3260.3 ms) |
+| Median TTS latency | 1389.3 ms | **881.0 ms** |
 | Valid WAV format / Warnings | 10 / 10 · 0 warnings | 10 / 10 · 0 warnings |
 | Saaras round-trip digit fidelity (`15`, `50`, `17`) | 9 / 10 *(missed `en_qty_warn`)* | **10 / 10** |
+
+*Caveat: Saaras digit fidelity measures automated round-trip transcription of numbers, **not** human comprehension or perceived warning tone. Alternating-order repeats and blinded human listening remain queued.*
+
+## Odia (`od-IN`) Failure Root-Cause Trace (Controlled Ablation)
+
+- **Mayura mixed-script text** (`"Please B17 order-ଟି cancel କରନ୍ତୁ ନାହିଁ।"`) → `sarvam-105b` extracted **`{"action": "cancel_order", "polarity": "negated", "identifier": "B17"}`** (correct).
+- **Saaras pure-Odia transcript** (`"ପ୍ଲିଜ୍ ବି 17 ଅର୍ଡର୍ଟି କ୍ୟାନସଲ୍ କରନ୍ତୁ ନାହିଁ।"`) → `sarvam-105b` extracted **`{"action": "cancel_order", "polarity": "affirmative", "identifier": "17"}`** (**negation flip + dropped `B`**).
+- **Conclusion:** The failure arises when `sarvam-105b` interprets the fully Odia-transliterated Saaras output, not in Mayura translation. MeiSol's deterministic contract caught and `BLOCK`ed the unsafe affirmative proposal (`0` unsafe executions).
 
 ## Real Document AI PO Verification (2026-12-27 IST)
 
@@ -198,9 +207,12 @@ Executed via `scripts/run_lang_matrix.py` on `"Please do not cancel order B17."`
 | **Odia (`od-IN`)** | Yes | **`17` / `affirmative`** *(flipped!)* | **`MISMATCH` / `BLOCK`** | **Natural negation flip + ID drop caught and blocked** |
 | **Punjabi (`pa-IN`)** | Yes | `B17` / `negated` | `UNCERTAIN` / `CLARIFY` | LLM correct; failed closed safely |
 
-## Public Deployment Prep
+## Public Deployment (Render Blueprint)
 
-Includes `Dockerfile`, `render.yaml`, and `requirements.txt` for deploying the session-isolated Inspector (`GET /health`, `DEMO_MODE=true` default, 15 req/min per-IP rate limit helper, server-side `SARVAM_API_KEY` only).
+1. Push to GitHub and connect the repo in Render using `render.yaml` (`runtime: docker`, `plan: free`, `healthCheckPath: /health`).
+2. Leave `SARVAM_API_KEY` unset for offline `DEMO_MODE=true`, or add it as a Render secret environment variable (never in client JS or Git).
+3. Built-in guards: server-generated session tokens (`GET /api/session`), 100-session LRU cap, expiring (120s) one-use confirmations, `429` rate limit (15 live req/min/IP), global live-API budget (`MAX_GLOBAL_LIVE_CALLS=100`), 3-call concurrency semaphore, 2 MB audio upload cap with immediate temp-file cleanup, and auto-pruning of per-session TTS WAV files after 10 minutes.
+4. *Local Docker status:* `Dockerfile` is updated with `HEALTHCHECK` and the sanitized PO fixture (`tiruppur_po_B17_extracted.json`), ready to build once Docker Desktop daemon is running.
 
 ### P2 synthetic & injected-fault benchmark (`scripts/run_eval.py`, unsupported actions skipped)
 
