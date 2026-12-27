@@ -93,7 +93,11 @@ iframe{width:100%;border:1px solid var(--line);height:84vh;margin:16px 0;border-
 .file{position:absolute;opacity:0;width:1px;height:1px}
 [hidden]{display:none!important}
 @media(max-width:850px){.grid{grid-template-columns:1fr}.bar{flex-wrap:wrap;padding-top:14px;gap:6px}nav{order:3;width:100%;justify-content:center}nav button{padding:12px 4px}.wave{display:none}.voice{padding:20px}.speak{gap:20px}.voice .mic{width:58px;height:58px}.voice h2{font-size:19px}}
-@media(max-width:620px){.brand{font-size:17px;gap:7px}.brand svg{width:36px;height:36px}.mode{font-size:11px;padding:5px 8px}.title{margin:18px 0 12px}h1{font-size:28px}.title .primary{font-size:13px;padding:9px 12px}.speak{display:block}.voice{padding:18px}.voice .mic{position:absolute;left:18px;top:20px;width:46px;height:46px;box-shadow:0 0 0 5px #ffffff14}.mic svg{width:23px;height:23px}.entry>.row{padding-left:60px;min-height:52px;gap:6px}.voice h2{font-size:16.5px;line-height:1.25}.voice select{max-width:96px;font-size:12.5px;padding:6px 8px}.voice form button{padding:9px 12px}.samples button,.samples .btn{font-size:12px;padding:7px 10px}.grid{margin-top:14px;gap:14px}.pad,.orders .row{padding:16px}thead{display:none}tr{display:grid;grid-template-columns:1fr auto;align-items:center;padding:13px 16px;gap:6px;border-top:1px solid var(--line)}td,td:first-child,td:last-child{border:none;padding:0}td:nth-child(2){grid-row:2;grid-column:1;font-size:13px}td:nth-child(3){text-align:right}td:nth-child(2):before{content:"Sent  "}.title .muted{font-size:12px}.entry input{font-size:16px}h2{font-size:17px}}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0 0}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 16px;box-shadow:0 2px 8px rgba(24,48,40,.03)}
+.kpi small{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.kpi strong{font-size:22px;letter-spacing:-.5px;color:#123e33}
+@media(max-width:620px){.kpis{grid-template-columns:repeat(2,1fr)}.brand{font-size:17px;gap:7px}.brand svg{width:36px;height:36px}.mode{font-size:11px;padding:5px 8px}.title{margin:18px 0 12px}h1{font-size:28px}.title .primary{font-size:13px;padding:9px 12px}.speak{display:block}.voice{padding:18px}.voice .mic{position:absolute;left:18px;top:20px;width:46px;height:46px;box-shadow:0 0 0 5px #ffffff14}.mic svg{width:23px;height:23px}.entry>.row{padding-left:60px;min-height:52px;gap:6px}.voice h2{font-size:16.5px;line-height:1.25}.voice select{max-width:96px;font-size:12.5px;padding:6px 8px}.voice form button{padding:9px 12px}.samples button,.samples .btn{font-size:12px;padding:7px 10px}.grid{margin-top:14px;gap:14px}.pad,.orders .row{padding:16px}thead{display:none}tr{display:grid;grid-template-columns:1fr auto;align-items:center;padding:13px 16px;gap:6px;border-top:1px solid var(--line)}td,td:first-child,td:last-child{border:none;padding:0}td:nth-child(2){grid-row:2;grid-column:1;font-size:13px}td:nth-child(3){text-align:right}td:nth-child(2):before{content:"Sent  "}.title .muted{font-size:12px}.entry input{font-size:16px}h2{font-size:17px}}
 </style></head>
 <body><header><div class="bar"><div class="brand"><svg viewBox="0 0 28 28"><path d="M3 12v5m5-10v15m5-19v15m5-11v6m5-3v3M15 21l3 3 7-8"/></svg><div>MeiSol Business<small lang="ta">மெய்ச்சொல்</small></div></div><nav><button id="home" aria-pressed="true">Live Order Desk</button><button id="tech" aria-pressed="false">Under the Hood</button></nav><span class="mode" id="mode">Simulation</span></div></header>
 <main><section id="desk">
@@ -115,6 +119,12 @@ iframe{width:100%;border:1px solid var(--line);height:84vh;margin:16px 0;border-
 </div></div></section>
 <div id="status" role="status" aria-live="polite"></div>
 <section id="reply" class="card pad result" hidden><div class="badge-row"><h2 id="headline"></h2></div><p id="answer"></p><div class="actions" id="buttons"></div><div id="player"></div></section>
+<div class="kpis" aria-label="Session order metrics">
+  <div class="kpi"><small>Pending orders</small><strong id="kpiPending">—</strong></div>
+  <div class="kpi"><small>Remaining pieces</small><strong id="kpiRemaining">—</strong></div>
+  <div class="kpi"><small>Dispatched total</small><strong id="kpiSent">—</strong></div>
+  <div class="kpi"><small>Receipts logged</small><strong id="kpiReceipts">—</strong></div>
+</div>
 <div class="grid"><section class="card orders"><div class="row"><h2>Purchase orders</h2><span class="pill" id="pending"></span></div><table><thead><tr><th>Order &amp; buyer</th><th>Dispatched</th><th>Remaining</th><th>Next step</th></tr></thead><tbody id="list"></tbody></table></section>
 <section class="card pad"><div class="row" style="margin-bottom:8px"><h2>Dispatch history</h2><button class="link" id="exportBtn" hidden>Export JSON</button></div><div id="activity"></div></section></div>
 <footer>Your business, in your language. · Fictional orders only · No real messages or shipments are sent</footer></section>
@@ -150,7 +160,15 @@ function clear(){
  revision++;latest='';el('reply').hidden=true;el('player').replaceChildren();if(url)URL.revokeObjectURL(url);window.speechSynthesis?.cancel()
 }
 function render(d){
- const rows=Object.entries(d.orders);el('pending').textContent=rows.filter(([,o])=>o.total>o.sent).length+' pending';
+ const rows=Object.entries(d.orders);
+ const pendingCount=rows.filter(([,o])=>o.total>o.sent).length;
+ const totalRem=rows.reduce((s,[,o])=>s+Math.max(0,o.total-o.sent),0);
+ const totalSent=rows.reduce((s,[,o])=>s+o.sent,0);
+ el('pending').textContent=pendingCount+' pending';
+ el('kpiPending').textContent=pendingCount;
+ el('kpiRemaining').textContent=totalRem+' pcs';
+ el('kpiSent').textContent=totalSent+' pcs';
+ el('kpiReceipts').textContent=d.history.length;
  const ctx=el('activeCtx');if(d.active_order){ctx.hidden=false;ctx.textContent='Active order context: '+d.active_order+' (contextual follow-ups like “Athula 15 pieces dispatch pannunga” apply to '+d.active_order+')'}else{ctx.hidden=true;ctx.textContent=''}
  const list=el('list');list.replaceChildren();
  for(const [code,o] of rows){
