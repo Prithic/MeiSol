@@ -550,6 +550,9 @@ class InspectorHandler(BaseHTTPRequestHandler):
             except Exception:
                 self._send_json({"ok": False, "error": "Invalid base64 audio payload."}, 400)
                 return
+            if len(audio_bytes) < 256:
+                self._send_json({"ok": False, "error": "Recording is empty or too short. Please record again or type your instruction."}, 400)
+                return
             if len(audio_bytes) > MAX_AUDIO_UPLOAD_BYTES:
                 self._send_json({"ok": False, "error": "Audio exceeds 2 MB limit."}, 413)
                 return

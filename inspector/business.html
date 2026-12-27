@@ -213,7 +213,7 @@ async function speak(){
  try{
  if(live){statusText('Preparing Sarvam voice…');const d=await api('/desk/speech',{text,lang});if(ticket!==revision)return;
  if(url)URL.revokeObjectURL(url);url='data:audio/wav;base64,'+d.audio;
- node(player,'p',d.text);const a=node(player,'audio','');a.controls=true;a.src=url;const link=node(player,'a','Download WAV');link.href=url;link.download='MeiSol-note.wav';statusText('Public Bulbul v3 voice · Preview only (not sent)');a.play().catch(()=>{});return}
+ node(player,'p',d.text);const a=node(player,'audio','');a.controls=true;a.src=url;const link=node(player,'a','Download WAV');link.href=url;link.download='MeiSol-note.wav';statusText('Public Bulbul v3 voice · Preview only (not sent)');a.play().catch(()=>{statusText('Public Bulbul v3 WAV ready below — press Play to listen.')});return}
  if(!window.speechSynthesis)throw Error('Device speech unavailable. Read the receipt text above.');
  const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('en'));
  if(!voice)throw Error('Offline demo · No local English voice installed. Read the receipt text above.');
@@ -228,6 +228,7 @@ async function encoded(file){if(!file||file.size>2097152)throw Error('Choose a f
 el('pdf').onchange=async e=>{el('upload').close();try{await run('po',{pdf:await encoded(e.target.files[0])})}catch(err){statusText(err.message)}finally{e.target.value=''}};
 async function audio(file){
  try{if(!live)throw Error('Offline demo mode: audio upload uses Sarvam Saaras in live mode. Pick a sample chip below or type your instruction.');
+ if(!file||file.size<256)throw Error('Recording was empty or too short. Speak for a moment and try again, or type your instruction.');
  statusText('Transcribing with Sarvam Saaras…');const d=await api('/api/transcribe_upload',{audio_base64:await encoded(file),ext:file.type.includes('wav')?'wav':'webm',language_code:el('lang').value});el('input').value=d.transcript;run('command',{text:d.transcript})}catch(e){statusText(e.message)}
 }
 el('sound').onchange=e=>audio(e.target.files[0]);

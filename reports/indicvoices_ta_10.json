@@ -108,5 +108,11 @@
       "reference": "அவர் வந்து ஃபோன் பண்ணி கொடுத்து இது மாதிரி பேசுங்க அப்படின்னு வந்து சொன்னோம் அப்புறோம் அவங்க வந்து கொடுத்து பேசினாங்க அப்போயும் ரொம்ப கஷ்டமாகதான் இருந்துச்சு",
       "hypothesis": "அவர் வந்து ஃபோன் பண்ணி கொடுத்து இது மாதிரி பேசுங்க அப்படின்னு வந்து சொன்னோம். அப்புறம் அவங்க வந்து கொடுத்து பேசுனாங்க. அப்பயும் ரொம்ப கஷ்டமா தான் இருந்துச்சு."
     }
-  ]
+  ],
+  "corpus_wer": 0.4081,
+  "corpus_cer": 0.1057,
+  "n_without_unintelligible": 8,
+  "macro_wer_excl_unintelligible": 0.3391,
+  "macro_cer_excl_unintelligible": 0.0745,
+  "audit_note": "Added corpus-level WER/CER and unintelligible-excluded macro averages (n=8). Ten samples are illustrative only and must not be generalized."
 }
