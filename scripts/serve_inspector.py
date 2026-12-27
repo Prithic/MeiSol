@@ -41,6 +41,7 @@ from meisol.doc_dictate import compare_with_dictate  # noqa: E402
 from meisol.intent import extract_intent  # noqa: E402
 from meisol.models import Polarity, ProposedAction  # noqa: E402
 from meisol.pipeline import run_text_pipeline  # noqa: E402
+from meisol.prism import assess_ambiguity  # noqa: E402
 from meisol.saaras import transcribe_file  # noqa: E402
 from meisol.simulator import SessionBoundConfirmation, SimulatedOrderStore  # noqa: E402
 from meisol.translate import translate_confirmation  # noqa: E402
@@ -460,8 +461,26 @@ class InspectorHandler(BaseHTTPRequestHandler):
             transcript = str(body.get("transcript", ""))
             source = str(body.get("source", "synthetic_case"))
             use_live_llm = bool(body.get("use_live_llm", False))
+            use_prism = bool(body.get("use_prism", False))
             intent_model = None
             intent_latency_ms = None
+            prism_advisory = None
+
+            if use_prism:
+                ok, status, msg = self._guard_live_api()
+                if ok:
+                    with _LIVE_SEM:
+                        try:
+                            cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
+                            pr = assess_ambiguity(transcript, cfg)
+                            prism_advisory = {
+                                "model": pr.model,
+                                "latency_ms": pr.latency_ms,
+                                "response": pr.raw_response,
+                                "note": pr.note,
+                            }
+                        except Exception:
+                            prism_advisory = {"error": "Advisory Prism assessment unavailable."}
 
             if use_live_llm:
                 ok, status, msg = self._guard_live_api()
@@ -569,6 +588,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     },
                     "po_constraint_checked": True,
                     "po_violation": po_violation,
+                    "prism_advisory": prism_advisory,
                     "confirmation_prompt": confirm_prompt,
                     "can_confirm": pending_key is not None,
                     "pending_binding_key": pending_key,

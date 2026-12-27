@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: Day 3 Sprint 3 Release Candidate (103 tests passing; 7 live Sarvam API products verified; 10/10 Indian languages tested live).** The Inspector order desk (`scripts/serve_inspector.py` + `inspector/index.html`) now includes browser mic recording, bounded audio upload with optional Dictate cross-check, Document AI fictional PO constraint enforcement, expiring one-use confirmations, rate limiting, global live-API budget guards, and exportable sanitized Voice Receipts. Private beta validation of Sarvam's latest TTS model is complete (sanitized aggregate results only).
+> **Status: Day 3 Sprint 4 Production Acceptance complete (104 tests passing; 8 live Sarvam API products verified; Docker container built & smoke-tested).** Full HTTP acceptance tests pass (affirmative, negated, wrong ID, PO constraint blocking, ambiguous quantity, expired & concurrent duplicate confirmation rejection, cross-session isolation, receipt export, and `429` quota exhaustion fallback). **Sarvam Prism (`sarvam-prism`)** is now live-verified for advisory ambiguity scoring (`0.9711` on `"Dispatch 3 or 30 boxes"`). Private beta validation of Sarvam's latest TTS model is complete (sanitized aggregate results only).
 
 ## The problem
 
@@ -159,7 +159,8 @@ Single authenticated smoke tests executed on a local, consented, git-ignored rec
 | **Mayura** | `mayura:v1` | Cross-language confirmation + token check | `src/meisol/translate.py` | Live API across `ta-IN`, `hi-IN`, `te-IN`, `kn-IN`, `ml-IN` (`2026-12-26`, `2026-12-27`) |
 | **Bulbul** | `bulbul:v3` | Public spoken confirmation read-back (WAV) | `src/meisol/tts.py` | Live API across `en-IN`, `ta-IN`, `hi-IN`, `te-IN`, `kn-IN`, `ml-IN` (`2026-12-26`, `2026-12-27`) |
 | **Dictate** | `client.dictate.transcribe` | Advisory independent STT cross-check | `src/meisol/doc_dictate.py`, `scripts/probe_ecosystem.py` | Live API on `sample.wav` (`3072.58 ms`, agreed with Saaras, `2026-12-27`) |
-| **Document AI** | `client.doc_ai.extract` | Fictional PO PDF extraction for conflict checks | `scripts/run_doc_ai_po.py` | Live job completed (`01a2b5d3-92c1-74ff-80b2-ba00a8b7fef4`, `7636.18 ms`, `2026-12-27`) |
+| **Document AI** | `client.doc_ai.extract` | Fictional PO PDF extraction for conflict checks | `scripts/run_doc_ai_po.py` | Live job completed (`01a2b5d3-92c1-74ff-80b2-ba00a8b7fef4`, `7636.18 ms`, `2026-12-27`); Inspector loads sanitized extracted fixture |
+| **Sarvam Prism** | `sarvam-prism` (`client.decisions.create`) | Advisory ambiguity scoring (never overrides policy) | `src/meisol/prism.py` | Live API (`564.13 ms`, `is_ambiguous: 0.9711` on `"Dispatch 3 or 30 boxes"`, `2026-12-27`) |
 | **Sarvam's latest TTS model** | *(withheld — private beta)* | Private Beta Testers spoken-receipt validation | `scripts/smoke_preview_tts.py`, `scripts/run_preview_tts_study.py` | Live smoke test (`1315 ms`, `wav`, 0 warnings) + 10-pair study passed (`2026-12-27`) |
 
 ## Paired Preview TTS Receipt Study (Sanitized, 2026-12-27 IST)
@@ -212,7 +213,15 @@ Executed via `scripts/run_lang_matrix.py` on `"Please do not cancel order B17."`
 1. Push to GitHub and connect the repo in Render using `render.yaml` (`runtime: docker`, `plan: free`, `healthCheckPath: /health`).
 2. Leave `SARVAM_API_KEY` unset for offline `DEMO_MODE=true`, or add it as a Render secret environment variable (never in client JS or Git).
 3. Built-in guards: server-generated session tokens (`GET /api/session`), 100-session LRU cap, expiring (120s) one-use confirmations, `429` rate limit (15 live req/min/IP), global live-API budget (`MAX_GLOBAL_LIVE_CALLS=100`), 3-call concurrency semaphore, 2 MB audio upload cap with immediate temp-file cleanup, and auto-pruning of per-session TTS WAV files after 10 minutes.
-4. *Local Docker status:* `Dockerfile` is updated with `HEALTHCHECK` and the sanitized PO fixture (`tiruppur_po_B17_extracted.json`), ready to build once Docker Desktop daemon is running.
+4. *Local Docker status:* Image `meisol-inspector:rc` built cleanly and passed offline `DEMO_MODE=true` container smoke tests (`GET /health` → `200`, `GET /api/po` → `200`). `.dockerignore` excludes `.git`, `*.env`, `recordings/`, and `reports/`.
+
+## Blinded Human Listening Workflow (Local Private)
+
+```bash
+python scripts/prepare_blinded_listening.py
+```
+
+Generates shuffled A/B pairs inside git-ignored `reports/private/preview_study/` with a separate private unblinding key.
 
 ### P2 synthetic & injected-fault benchmark (`scripts/run_eval.py`, unsupported actions skipped)
 
