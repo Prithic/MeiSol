@@ -4,7 +4,7 @@
 
 MeiSol is an experimental, open-source **Indic speech-to-action semantic verification** project built for the [Sarvam AI Year-End Hackathon 2026](https://www.sarvam.ai/year-end-hackathon).
 
-> **Status: December 27 Sprint complete (85 tests passing; 6 live Sarvam API products verified; 5 Indian languages tested live).** Live end-to-end verification succeeded across **Saaras (`saaras:v4`)**, **Sarvam 105B (`sarvam-105b`)**, **Mayura (`mayura:v1`)**, **Bulbul (`bulbul:v3`)**, **Dictate**, and **Document AI** (`get_capabilities`). Private validation for Sarvam's latest TTS model remains pending local preview configuration in ignored `local.env`. All live Indian-language round-trips are honestly labeled `synthesized_roundtrip_pending_human_review`.
+> **Status: Day 3 Sprint 2 complete (100 tests passing; 7 live Sarvam API products verified; 10/10 Indian languages tested live).** Verified live integrations now include **Saaras (`saaras:v4`)**, **Sarvam 105B (`sarvam-105b`)**, **Mayura (`mayura:v1`)**, **Bulbul (`bulbul:v3`)**, **Sarvam's latest TTS model** (private beta, sanitized results only), **Dictate**, and **Document AI** (real PO extraction job completed). All live Indian-language round-trips are honestly labeled `synthesized_roundtrip_pending_human_review`.
 
 ## The problem
 
@@ -159,22 +159,48 @@ Single authenticated smoke tests executed on a local, consented, git-ignored rec
 | **Mayura** | `mayura:v1` | Cross-language confirmation + token check | `src/meisol/translate.py` | Live API across `ta-IN`, `hi-IN`, `te-IN`, `kn-IN`, `ml-IN` (`2026-12-26`, `2026-12-27`) |
 | **Bulbul** | `bulbul:v3` | Public spoken confirmation read-back (WAV) | `src/meisol/tts.py` | Live API across `en-IN`, `ta-IN`, `hi-IN`, `te-IN`, `kn-IN`, `ml-IN` (`2026-12-26`, `2026-12-27`) |
 | **Dictate** | `client.dictate.transcribe` | Advisory independent STT cross-check | `src/meisol/doc_dictate.py`, `scripts/probe_ecosystem.py` | Live API on `sample.wav` (`3072.58 ms`, agreed with Saaras, `2026-12-27`) |
-| **Document AI** | `client.doc_ai.get_capabilities` | Account capability check for PO verification | `scripts/probe_ecosystem.py` | Live API capability check (`2026-12-27`) |
-| **Latest TTS model (private beta)** | *(withheld)* | Private Beta Testers validation | `scripts/smoke_preview_tts.py` | **Pending** (`SARVAM_PREVIEW_TTS_MODEL` not yet set in ignored `local.env`) |
+| **Document AI** | `client.doc_ai.extract` | Fictional PO PDF extraction for conflict checks | `scripts/run_doc_ai_po.py` | Live job completed (`01a2b5d3-92c1-74ff-80b2-ba00a8b7fef4`, `7636.18 ms`, `2026-12-27`) |
+| **Sarvam's latest TTS model** | *(withheld — private beta)* | Private Beta Testers spoken-receipt validation | `scripts/smoke_preview_tts.py`, `scripts/run_preview_tts_study.py` | Live smoke test (`1315 ms`, `wav`, 0 warnings) + 10-pair study passed (`2026-12-27`) |
 
-## Indian Language Live Round-Trip Matrix (2026-12-27 IST)
+## Paired Preview TTS Receipt Study (Sanitized, 2026-12-27 IST)
 
-Executed via `scripts/run_lang_matrix.py` on `"Please do not cancel order B17."` (`Mayura v1` -> `Bulbul v3 WAV` -> `Saaras v4` -> `Sarvam 105B` -> `verify_action`). **Provenance:** `synthesized_roundtrip_pending_human_review` (synthesized round-trips do **not** replace human native-speaker recordings).
+10 paired spoken-receipt checks across `en-IN`, `ta-IN`, `hi-IN`, `te-IN`, and `kn-IN` covering order IDs (`B17`), quantities (`15` vs `50`), and negation (`don't cancel`). Private model identifiers, endpoints, speaker IDs, and generated audio are strictly excluded. Provenance: `synthesized_roundtrip_pending_human_review`.
 
-| Language | Mayura Preserved `B17` | Saaras Transcript | Sarvam 105B Extracted ID | MeiSol Decision | Key Natural Finding |
-| --- | :---: | --- | --- | --- | --- |
-| **Tamil (`ta-IN`)** | Yes | `பி 17 ஆர்டரை கேன்சல் பண்ணாதீங்க.` | **`PO_17`** *(corrupted!)* | `UNCERTAIN` / `CLARIFY` | Native transliteration of `B` caused ID corruption; MeiSol failed closed |
-| **Hindi (`hi-IN`)** | Yes | `प्लीज़ बी 17 का ऑर्डर कैंसल मत कीजिए।` | **`order 17`** *(corrupted!)* | `UNCERTAIN` / `CLARIFY` | Missing `B` prefix in extracted ID; MeiSol failed closed |
-| **Telugu (`te-IN`)** | Yes | `దయచేసి బి 17 ఆర్డర్ క్యాన్సిల్ చేయకండి.` | `b17` | `MISMATCH` / `BLOCK` | LLM correct; deterministic check failed closed safely |
-| **Kannada (`kn-IN`)** | Yes | `ದಯವಿಟ್ಟು ಬಿ 17 ಆರ್ಡರ್ ಕ್ಯಾನ್ಸಲ್ ಮಾಡಬೇಡಿ.` | `b17` | `MISMATCH` / `BLOCK` | LLM correct; deterministic check failed closed safely |
-| **Malayalam (`ml-IN`)** | Yes | `ബി 17 ഓർഡർ ക്യാൻസൽ ചെയ്യരുത് പ്ലീസ്.` | **`B_17`** *(format drift)* | `MISMATCH` / `BLOCK` | Underscore drift; deterministic check failed closed safely |
+| Metric | `bulbul:v3` | Sarvam's latest TTS model |
+| --- | ---: | ---: |
+| Cases succeeded | 10 / 10 | 10 / 10 |
+| Avg TTS latency (min–max) | 1833.1 ms (944.5–5470.1 ms) | **1169.5 ms** (763.0–3260.3 ms) |
+| Valid WAV format / Warnings | 10 / 10 · 0 warnings | 10 / 10 · 0 warnings |
+| Saaras round-trip digit fidelity (`15`, `50`, `17`) | 9 / 10 *(missed `en_qty_warn`)* | **10 / 10** |
 
-*Target languages not yet run:* `bn-IN`, `gu-IN`, `mr-IN`, `od-IN`, `pa-IN` (queued for human-reviewed evaluation).
+## Real Document AI PO Verification (2026-12-27 IST)
+
+Generated fictional fixture `data/fixtures/tiruppur_po_B17.pdf` (Kaveri Cotton Mills, Tiruppur) and ran a live `client.doc_ai.extract` job (`job_id`: `01a2b5d3-92c1-74ff-80b2-ba00a8b7fef4`, `7636.18 ms`):
+- `order_id`: `"B17"` (confidence `0.9882`)
+- `authorized_quantity`: `200` (confidence `0.9915`)
+- `total_amount_inr`: `150000` (confidence `0.987`)
+- Conflict demo (`"Update order B17 quantity to 500 pieces."` vs extracted PO `200`): **`MISMATCH` / `BLOCK`**
+
+## Indian Language Live Round-Trip Matrix (10/10 Languages, 2026-12-27 IST)
+
+Executed via `scripts/run_lang_matrix.py` on `"Please do not cancel order B17."` (`Mayura v1` -> `Bulbul v3 WAV` -> `Saaras v4` -> `Sarvam 105B` -> `verify_action`). **Provenance:** `synthesized_roundtrip_pending_human_review` (does **not** replace human native-speaker recordings).
+
+| Language | Mayura Preserved `B17` | Sarvam 105B Extracted ID / Polarity | MeiSol Decision | Key Natural Finding |
+| --- | :---: | --- | --- | --- |
+| **Tamil (`ta-IN`)** | Yes | **`PO_17`** / `negated` | `UNCERTAIN` / `CLARIFY` | Native transliteration caused ID corruption; failed closed |
+| **Hindi (`hi-IN`)** | Yes | **`order 17`** / `negated` | `UNCERTAIN` / `CLARIFY` | Missing `B` prefix; failed closed |
+| **Telugu (`te-IN`)** | Yes | `b17` / `negated` | `MISMATCH` / `BLOCK` | LLM correct; failed closed safely |
+| **Kannada (`kn-IN`)** | Yes | `b17` / `negated` | `MISMATCH` / `BLOCK` | LLM correct; failed closed safely |
+| **Malayalam (`ml-IN`)** | Yes | **`B_17`** / `negated` | `MISMATCH` / `BLOCK` | Underscore corruption caught; failed closed |
+| **Bengali (`bn-IN`)** | Yes | `B 17` / `negated` | `UNCERTAIN` / `CLARIFY` | Harmless spacing (`B 17` -> `B17`); failed closed safely |
+| **Gujarati (`gu-IN`)** | Yes | `B17` / `negated` | `MISMATCH` / `BLOCK` | LLM correct; failed closed safely |
+| **Marathi (`mr-IN`)** | Yes | `B 17` / `negated` | `UNCERTAIN` / `CLARIFY` | Harmless spacing (`B 17` -> `B17`); failed closed safely |
+| **Odia (`od-IN`)** | Yes | **`17` / `affirmative`** *(flipped!)* | **`MISMATCH` / `BLOCK`** | **Natural negation flip + ID drop caught and blocked** |
+| **Punjabi (`pa-IN`)** | Yes | `B17` / `negated` | `UNCERTAIN` / `CLARIFY` | LLM correct; failed closed safely |
+
+## Public Deployment Prep
+
+Includes `Dockerfile`, `render.yaml`, and `requirements.txt` for deploying the session-isolated Inspector (`GET /health`, `DEMO_MODE=true` default, 15 req/min per-IP rate limit helper, server-side `SARVAM_API_KEY` only).
 
 ### P2 synthetic & injected-fault benchmark (`scripts/run_eval.py`, unsupported actions skipped)
 

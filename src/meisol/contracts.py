@@ -49,7 +49,9 @@ _NEGATION_RE = re.compile(
     r"(?:\b(?:don'?t|do\s+not|didn'?t|did\s+not|never|not|stop|avoid|"
     r"vendam|vendaam|venam|illai|illa|pannadheenga|pannathinga|pannadha|"
     r"seyya\s+vendam|seiyyadheenga|mat|nahi|nahin|naa|no)\b"
-    r"|வேண்டாம்|வேணாம்|இல்லை|பண்ணாதீங்க|मत|नहीं)",
+    r"|வேண்டாம்|வேணாம்|இல்லை|பண்ணாதீங்க|मत|नहीं"
+    r"|చేయకండి|వద్దు|ಮಾಡಬೇಡಿ|ಮಾಡ್ಬೇಡಿ|ಬೇಡ|ചെയ്യരുത്|വേണ്ട"
+    r"|করবেন\s*না|না|નહીં|नका|नाही|ନାହିଁ|ਨਹੀਂ|ਨਾ\s*ਕਰੋ)",
     re.IGNORECASE,
 )
 

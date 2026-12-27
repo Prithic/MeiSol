@@ -216,10 +216,17 @@ def extract_inr_amounts(text: str) -> list[Decimal]:
 
 
 def normalize_identifier(value: str) -> str:
-    """Normalize an order/bundle identifier (e.g. 'order B-17' -> 'B17')."""
+    """Normalize an order/bundle identifier (e.g. 'order B-17', 'b17' -> 'B17').
+
+    Distinguishes harmless casing/hyphen/whitespace formatting from real
+    corruption such as underscores (`B_17`), missing letter prefixes (`order 17`),
+    or substituted prefixes (`PO_17`).
+    """
     text = value.strip()
     if not text:
         raise ValueError("Identifier must not be empty.")
+    if "_" in text:
+        raise ValueError(f"Identifier contains unexpected underscore (possible corruption): {value!r}")
     match = _IDENTIFIER_PATTERN.search(text)
     if match:
         return f"{match.group(1).upper()}{match.group(2)}"

@@ -15,9 +15,11 @@ Fixes applied in Dec 27 sprint:
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import threading
+import time
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -43,7 +45,22 @@ INDEX_HTML = REPO_ROOT / "inspector" / "index.html"
 PRIVATE_AUDIO_DIR = REPO_ROOT / "reports" / "private"
 MAX_BODY_BYTES = 65_536
 MAX_SESSIONS = 100
+RATE_LIMIT_PER_MIN = 15
+DEMO_MODE = os.environ.get("DEMO_MODE", "false").lower() in ("1", "true", "yes")
 _SAFE_SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{4,48}$")
+_IP_HITS: dict[str, list[float]] = {}
+
+
+def _check_rate_limit(ip: str) -> bool:
+    now = time.monotonic()
+    with _LOCK:
+        hits = [t for t in _IP_HITS.get(ip, []) if now - t < 60.0]
+        if len(hits) >= RATE_LIMIT_PER_MIN:
+            _IP_HITS[ip] = hits
+            return False
+        hits.append(now)
+        _IP_HITS[ip] = hits
+        return True
 
 
 @dataclass
@@ -148,6 +165,16 @@ class InspectorHandler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self) -> None:  # noqa: N802
+        if self.path == "/health":
+            self._send_json(
+                {
+                    "ok": True,
+                    "service": "meisol-inspector",
+                    "demo_mode": DEMO_MODE,
+                    "live_key_configured": bool(os.environ.get("SARVAM_API_KEY", "").strip()),
+                }
+            )
+            return
         if self.path in ("/", "/index.html"):
             html = INDEX_HTML.read_bytes()
             self.send_response(200)
@@ -445,9 +472,10 @@ class InspectorHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    port = 8765
-    server = ThreadingHTTPServer(("127.0.0.1", port), InspectorHandler)
-    print(f"MeiSol Inspector running at http://127.0.0.1:{port} (session-isolated, simulated orders only)")
+    port = int(os.environ.get("PORT", "8765"))
+    host = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
+    server = ThreadingHTTPServer((host, port), InspectorHandler)
+    print(f"MeiSol Inspector running at http://{host}:{port} (demo_mode={DEMO_MODE}, session-isolated)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

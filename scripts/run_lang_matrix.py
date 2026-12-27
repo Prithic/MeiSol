@@ -11,6 +11,7 @@ Synthesized round-trips NEVER replace human native-speaker audio evaluation.
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -32,12 +33,21 @@ LANGUAGES = ["ta-IN", "hi-IN", "te-IN", "kn-IN", "ml-IN"]
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Run live Indic round-trip matrix.")
+    parser.add_argument(
+        "--languages",
+        default=",".join(LANGUAGES),
+        help="Comma-separated BCP-47 language codes.",
+    )
+    args = parser.parse_args()
+    langs = [x.strip() for x in args.languages.split(",") if x.strip()]
+
     cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
     out_dir = REPO_ROOT / "reports" / "private" / "lang_matrix"
     out_dir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
 
-    for lang in LANGUAGES:
+    for lang in langs:
         entry: dict[str, object] = {
             "language_code": lang,
             "provenance": "synthesized_roundtrip_pending_human_review",

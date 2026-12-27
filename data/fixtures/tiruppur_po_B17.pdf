@@ -1,0 +1,34 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+4 0 obj << /Length 452 >> stream
+BT
+/F1 13 Tf
+50 740 Td
+22 TL
+(FICTIONAL PURCHASE ORDER - DEMO ONLY) Tj
+T* (Supplier: Kaveri Cotton Mills, Tiruppur, Tamil Nadu) Tj
+T* (Buyer: MeiSol Demo Retail \(Fictional\)) Tj
+T* (Order ID: B17) Tj
+T* (Item: Combed Cotton T-Shirts \(Pack of 10\)) Tj
+T* (Authorized Quantity: 200 pieces) Tj
+T* (Unit Price: INR 750) Tj
+T* (Total Amount: INR 1,50,000) Tj
+T* (Payment Terms: 30 days net) Tj
+T* (Status: ACTIVE \(Demo Fixture - Not a Real Order\)) Tj
+ET
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000744 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+814
+%%EOF
