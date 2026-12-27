@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Score anonymous participant listening responses against private operator key.
+"""Score anonymous participant listening responses across ONE OR BOTH counterbalanced arms.
 
 Usage:
     python scripts/analyze_listening.py \
-      --key reports/private/preview_study/delivery_ta/arm_0_xxxx/key.json \
+      --keys reports/private/preview_study/delivery_ta/arm_0_xxxx/key.json \
+             reports/private/preview_study/delivery_ta/arm_1_yyyy/key.json \
       --responses responses-1.json responses-2.json
 """
 
@@ -22,20 +23,33 @@ def _extract_id(text: str) -> str:
     return f"{m.group(1).upper()}{m.group(2)}" if m else ""
 
 
+def _load_merged_keys(key_paths: list[Path]) -> dict[str, dict]:
+    merged: dict[str, dict] = {}
+    for kp in key_paths:
+        data = json.loads(kp.read_text(encoding="utf-8"))
+        for clip_name, meta in data.items():
+            if clip_name in merged:
+                raise ValueError(f"Duplicate clip key {clip_name!r} across arm key files.")
+            merged[clip_name] = meta
+    return merged
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Analyze blinded listening responses.")
-    parser.add_argument("--key", required=True, type=Path, help="Operator key.json path.")
+    parser = argparse.ArgumentParser(description="Analyze blinded listening responses across arms.")
+    parser.add_argument("--keys", "--key", dest="keys", nargs="+", required=True, type=Path, help="Operator key.json file(s).")
     parser.add_argument("--responses", nargs="+", required=True, type=Path, help="Anonymous response JSON files.")
     args = parser.parse_args()
 
-    key = json.loads(args.key.read_text(encoding="utf-8"))
+    key = _load_merged_keys(args.keys)
     by_style: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    unmatched_clips = 0
 
     for resp_path in args.responses:
         data = json.loads(resp_path.read_text(encoding="utf-8"))
         for row in data.get("answers", []):
             meta = key.get(row.get("clip", ""))
             if not meta:
+                unmatched_clips += 1
                 continue
             style = meta["style"]
             expected_approve = meta["expected_approve"]
@@ -66,7 +80,17 @@ def main() -> int:
             "mean_clarity": round(statistics.mean(metrics["clarity"]), 2) if metrics["clarity"] else None,
         }
 
-    print(json.dumps({"responses_loaded": len(args.responses), "by_style": summary}, indent=2))
+    print(
+        json.dumps(
+            {
+                "arms_loaded": len(args.keys),
+                "responses_loaded": len(args.responses),
+                "unmatched_clips": unmatched_clips,
+                "by_style": summary,
+            },
+            indent=2,
+        )
+    )
     return 0
 
 
