@@ -18,8 +18,7 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-import soundfile as sf  # noqa: E402
-from datasets import load_dataset  # noqa: E402
+from datasets import Audio, load_dataset  # noqa: E402
 from dotenv import dotenv_values  # noqa: E402
 
 from meisol.config import SarvamConfig  # noqa: E402
@@ -70,6 +69,10 @@ def main() -> int:
         streaming=True,
         token=hf_tok,
     )
+    if "audio_filepath" in getattr(ds, "features", {}):
+        ds = ds.cast_column("audio_filepath", Audio(decode=False))
+    if "audio" in getattr(ds, "features", {}):
+        ds = ds.cast_column("audio", Audio(decode=False))
 
     rows: list[dict[str, object]] = []
     latencies: list[float] = []
@@ -82,9 +85,17 @@ def main() -> int:
             break
         audio = sample.get("audio") or sample.get("audio_filepath")
         ref_text = str(sample.get("text") or sample.get("normalized") or "").strip()
-        wav_path = TMP_DIR / f"iv_ta_{idx:02d}.wav"
+        audio_bytes = audio.get("bytes") if isinstance(audio, dict) else None
+        src_path = audio.get("path") if isinstance(audio, dict) else None
+        ext = Path(src_path).suffix if src_path else ".wav"
+        wav_path = TMP_DIR / f"iv_ta_{idx:02d}{ext or '.wav'}"
         try:
-            sf.write(str(wav_path), audio["array"], audio["sampling_rate"])
+            if audio_bytes:
+                wav_path.write_bytes(audio_bytes)
+            elif src_path and Path(src_path).is_file():
+                wav_path.write_bytes(Path(src_path).read_bytes())
+            else:
+                raise RuntimeError("No raw audio bytes available in streamed row.")
             res = transcribe_file(wav_path, stt_cfg)
             wer = word_error_rate(ref_text, res.transcript)
             cer = char_error_rate(ref_text, res.transcript)
