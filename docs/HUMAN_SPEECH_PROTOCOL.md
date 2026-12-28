@@ -2,6 +2,13 @@
 
 *Status: Ready for operator-supervised collection. Zero participant responses have been collected or fabricated.*
 
+## Quick owner pilot
+
+1. Obtain consent. Record three to five separate WAVs locally under ignored recordings/private/ using fictional details. Try “B17-la evlo pieces remaining irukku?”, “Athula 15 pieces dispatch pannunga”, “B17 ஆர்டர் அனுப்பாதீங்க”, “B17க்கு 15 பீஸ் அனுப்புங்க” and “Not 50, send 15”. Keep the first query as context for follow-ups. Count this pilot separately from the full benchmark.
+2. With approved spend only, record one continuous local live take showing the microphone, transcript, buyer, approval and ledger. Hide credentials. If unavailable, label typed footage offline.
+3. Confirm private playback rights first. Use headphones in a private setting. With permission and listener consent, alternate anonymous participants between the two blinded arms. Keep keys away from participants. Save one response file per person privately. Do not upload clips or responses.
+4. Run scripts/analyze_listening.py with both operator key files after --keys and response files after --responses. Report participants, valid trials, missing trials, exact ID and quantity counts per denominator. Grade meaning independently before revealing the arm. Keep inconclusive and failed trials visible.
+
 ## 1. Human Speech Collection (3+ Speakers, 15–20 Utterances)
 
 **Languages:** English (`en-IN`), Tamil (`ta-IN`), and Tanglish (code-mixed Tamil-English).

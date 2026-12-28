@@ -45,7 +45,7 @@ from meisol.pipeline import run_text_pipeline  # noqa: E402
 from meisol.prism import assess_ambiguity  # noqa: E402
 from meisol.saaras import transcribe_file  # noqa: E402
 from meisol.simulator import SessionBoundConfirmation, SimulatedOrderStore  # noqa: E402
-from meisol.translate import translate_confirmation  # noqa: E402
+from meisol.translate import checked_readback, translate_confirmation  # noqa: E402
 from meisol.tts import synthesize_confirmation  # noqa: E402
 
 INDEX_HTML = REPO_ROOT / "inspector" / "index.html"
@@ -548,9 +548,9 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
                     if lang != "en-IN":
                         tr = translate_confirmation(text,cfg,target_language_code=lang)
-                        if tr.missing_tokens or re.findall(r"[A-Z]*[0-9]+",text) != re.findall(r"[A-Z]*[0-9]+",tr.translated_text):
-                            raise DeskError("Translated order details could not be verified. Use English.")
-                        text = tr.translated_text
+                        text = checked_readback(text, tr, lang)
+                        if not text:
+                            raise DeskError("Translation unverified. Check the original receipt or select English.")
                     path = Path(folder)/"note.wav"
                     synthesize_confirmation(text,cfg,output_path=path,language_code=lang)
                     audio = base64.b64encode(path.read_bytes()).decode()
@@ -966,15 +966,21 @@ class InspectorHandler(BaseHTTPRequestHandler):
                 return
             prompt = str(body.get("prompt", "")).strip()
             target_lang = str(body.get("target_language_code", "ta-IN"))
-            if not prompt:
-                self._send_json({"ok": False, "error": "No prompt provided."}, 400)
+            if not prompt or len(prompt) > 500:
+                self._send_json({"ok": False, "error": "Provide a prompt of up to 500 characters."}, 400)
                 return
             with _LIVE_SEM:
                 try:
                     cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
                     tr = translate_confirmation(prompt, cfg, target_language_code=target_lang)
-                    spoken_text = tr.translated_text.strip() or prompt
-                    spoken_lang = target_lang if tr.translated_text.strip() else "en-IN"
+                    spoken_text = checked_readback(prompt, tr, target_lang)
+                    if not spoken_text:
+                        if tr.ok and not tr.missing_tokens:
+                            self._send_json({"ok": False, "error": "Unverified translation for comparison only. Action and polarity unchecked. No audio generated. " + tr.translated_text})
+                        else:
+                            self._send_json({"ok": False, "error": "Translation changed critical fields or was empty. No audio generated."}, 422)
+                        return
+                    spoken_lang = target_lang
                     out_wav = PRIVATE_AUDIO_DIR / f"inspector_confirm_{sess.session_id}.wav"
                     tts = synthesize_confirmation(
                         spoken_text, cfg, output_path=out_wav, language_code=spoken_lang

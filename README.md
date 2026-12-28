@@ -1,15 +1,14 @@
 # MeiSol Business (மெய்ச்சொல்)
 
-**Your business, in your language.**
+**The operator said “15, not 50.” Would you catch the extra 35 pieces before dispatch?**
 
-Built by **Team CODEVERSE** for the **Sarvam AI Year-End Hackathon 2026** (**Beta Testers** track).
+MeiSol shows what a speech system heard, who will receive the goods and how much remains on the purchase order. Every dispatch needs approval. All orders are fictional.
 
-- **Live Demo (offline safe mode):** [https://meisol-inspector.onrender.com/](https://meisol-inspector.onrender.com/)
-- **Repository:** [https://github.com/Prithic/MeiSol](https://github.com/Prithic/MeiSol)
-- [Review PR #1 and CI](https://github.com/Prithic/MeiSol/pull/1/checks) · [Review evidence](docs/FINAL_ADVERSARIAL_REVIEW.md)
-- Render is a separate offline deployment. Run this branch locally for the reviewed behavior. The private video draft is on hold.
+[Open the offline desk](https://meisol-inspector.onrender.com/) · [Technical lab](https://meisol-inspector.onrender.com/lab) · [PR #3 checks](https://github.com/Prithic/MeiSol/pull/3/checks)
 
-**Can Indian-language AI reliably communicate safety-critical business instructions and spoken confirmations?** The desk shows what a changed order ID or quantity costs. The lab tests interpretation and authorization. Listening research asks what people actually hear. Human results are pending.
+**Try this branch in 30 seconds.** Click **Try 15 vs 50 Demo**. The wrong proposal is deliberately simulated. Review the valid 15-piece request, check B17 and its buyer, then approve. The dispatched count moves from 40 to 55. Type “B17 remaining?” to verify 145 remain. Render may still run an earlier revision.
+
+**Team CODEVERSE · Beta Testers.** Can listeners distinguish a correction from a command? Our private spoken-receipt study checks generated audio and round-trip recognition. Human comprehension remains unmeasured. [Public model observations](SARVAM_FEEDBACK.md) · [Listening protocol](docs/HUMAN_SPEECH_PROTOCOL.md) · [Earlier application review](docs/FINAL_ADVERSARIAL_REVIEW.md)
 
 ---
 
@@ -23,7 +22,7 @@ Indian small-business dispatch desks (such as Tiruppur textile units) handle fas
 
 **MeiSol Business** puts **supported command patterns, order limits and explicit session-bound approval** between a transcript and a simulated ledger change.
 
-| Earlier desk capture (desktop) | Mobile View (390×844) |
+| PR #3 desk (desktop) | Mobile View (390×844) |
 | :---: | :---: |
 | ![MeiSol Business Desktop](reports/screenshots/business.png) | ![MeiSol Business Mobile](reports/screenshots/business-mobile.png) |
 
@@ -34,7 +33,7 @@ Indian small-business dispatch desks (such as Tiruppur textile units) handle fas
 Open the local desk below (all orders are fictional and isolated per browser session):
 
 1. **B17 remaining?** → returns `"Order B17 (MeiSol Demo Retail): 40 of 200 dispatched, 160 pieces remaining."` and sets active context `B17`.
-2. **Dispatch 15 from selected order** (`"Athula 15 pieces dispatch pannunga"`) → produces a **Verified Voice Receipt** (`40 → 55`, `145` remaining) awaiting explicit approval. Ledger stays at `40/200`.
+2. **Dispatch 15 from selected order** (`"Athula 15 pieces dispatch pannunga"`) → produces a **dispatch review** (`40 → 55`, `145` remaining) awaiting explicit approval. Ledger stays at `40/200`.
 3. **Approve dispatch** → updates the ledger atomically to `55/200` (`Receipt #1`), updates the real-session KPI strip, and enables a preview-only **Buyer voice note** (never sent externally).
 4. **Block negation (Tamil)** (`"B17 ஆர்டர் அனுப்பாதீங்க"`) → blocked immediately (`No dispatch. A negative instruction was detected.`).
 5. **Test 200-pc limit** (`"Dispatch 500 pieces for B17"`) → blocked before mutation; ledger remains unchanged.
@@ -60,12 +59,14 @@ flowchart LR
     E -- Rejected or expired --> N["No ledger change"]
 ```
 
-The desk label “Verified Voice Receipt” covers supported syntax and order checks only. A plausible wrong transcript can pass. Confirm the ID, quantity and intended action yourself.
+The desk checks supported syntax and order limits. A plausible wrong transcript can pass. Confirm the ID, quantity and intended action yourself.
 
 - **Public Demo Mode (`DEMO_MODE=true`):** Runs entirely offline on Render with zero live API credentials, bounded sample fixtures, and browser speech synthesis fallback.
 - **Local Live Mode (`DEMO_MODE=false`):** Routes real microphone audio to **Saaras (`saaras:v4`)**, PDFs to **Document AI**, translations to **Mayura (`mayura:v1`)**, and spoken receipts to **Bulbul (`bulbul:v3`)**. Global call budgets, `< 256`-byte empty-audio guards, and server-side keys remain enforced.
 
 ---
+
+Translated speech requires an exact Tamil template match for a simple dispatch question. Corrections, other languages and most lab prompts stay silent. Matching fields alone cannot verify meaning. English source playback is separate.
 
 ## Sarvam Integration Matrix (`sarvamai 0.1.54a1`)
 
@@ -111,7 +112,7 @@ Experiment A used ten fixed-order pairs. A speech recognizer transcribed the gen
 Experiment B asks listeners to identify the order, quantity, warning and decision across two counterbalanced arms. No confirmed responses yet. [Engineering feedback](SARVAM_FEEDBACK.md) describes the reproduction task.
 
 ### 3. Controlled Policy Benchmark (`reports/benchmark.json`, oracle simulation)
-Evaluated across `40` supported synthetic/injected cases (`6` unsupported excluded from common subset):
+Of 46 designed cases, we compared `40` supported synthetic/injected cases (`6` unsupported excluded from common subset):
 
 | Condition | Unsafe Simulated Executions | Correct Completions | Prompts |
 | --- | ---: | ---: | ---: |
@@ -140,7 +141,7 @@ python scripts/serve_inspector.py
 
 Open http://127.0.0.1:8765 with `DEMO_MODE=true`. Set `CHROME_PATH` to an installed Chromium browser for QA. CI runs pytest on Linux with Python 3.11. Browser acceptance and provider validation are separate. The default business evaluation runs six reference texts and counts missing recordings. Speech evaluation requires consent, explicit `--live`, credentials and approved spend. Install `.[dataset]` for optional dataset access. Recomputing stored Tamil metrics needs only the tests.
 
-Keep keys in ignored local configuration. Live mode is intended for supervised local use. Budgets reset on restart. See the [review](docs/FINAL_ADVERSARIAL_REVIEW.md) for session limits, file checks and residual risks.
+Keep keys in ignored local configuration. Live mode is intended for supervised local use. By default budgets reset on restart. Set MEISOL_BUDGET_FILE to a writable private persistent file for restart recovery in one server process. Concurrent processes sharing it are unsupported. See the [review](docs/FINAL_ADVERSARIAL_REVIEW.md) for session limits, file checks and residual risks.
 
 ## Known Limitations & Roadmap
 

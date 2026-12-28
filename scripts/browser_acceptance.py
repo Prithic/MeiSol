@@ -57,6 +57,7 @@ def main():
             tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{debug_port}/json/list"))
             ws = websocket.create_connection(next(t for t in tabs if t["type"] == "page")["webSocketDebuggerUrl"], suppress_origin=True, timeout=10)
             serial = 0
+            issues = []
 
             def call(method, params=None):
                 nonlocal serial
@@ -65,6 +66,15 @@ def main():
                 ws.send(json.dumps({"id": ident, "method": method, "params": params or {}}))
                 while True:
                     msg = json.loads(ws.recv())
+                    event = msg.get("method")
+                    info = msg.get("params", {})
+                    if (event == "Runtime.exceptionThrown" or
+                            (event == "Runtime.consoleAPICalled" and info["type"] == "error") or
+                            (event == "Network.loadingFailed" and not info.get("canceled") and info.get("errorText") != "net::ERR_ABORTED")):
+                        issues.append(event)
+                    if event == "Network.requestWillBeSent":
+                        url = info["request"]["url"]
+                        assert not url.startswith(("http:", "https:")) or url.startswith(f"http://127.0.0.1:{port}/")
                     if msg.get("id") == ident:
                         if "error" in msg:
                             raise RuntimeError(msg["error"])
@@ -76,6 +86,8 @@ def main():
                     raise RuntimeError(result["exceptionDetails"])
                 return result.get("result", {}).get("value")
 
+            call("Runtime.enable")
+            call("Network.enable")
             call("Page.enable")
             call("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 1000, "deviceScaleFactor": 1, "mobile": False})
             call("Page.navigate", {"url": f"http://127.0.0.1:{port}/lab"})
@@ -105,12 +117,13 @@ def main():
             assert evaluate("document.querySelector('#ordersBody tr').cells[2].innerText") == "3"
             evaluate("sendConfirm(true)")
             assert evaluate("document.querySelector('#ordersBody tr').cells[2].innerText") == "15"
+            call("Browser.setDownloadBehavior", {"behavior":"allow","downloadPath":str(Path(profile).resolve())})
             print("Tanglish comparison and approved update passed")
             call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
             wait_for(lambda: evaluate("document.querySelector('#list tr') !== null"))
-            for width, height, name in [(1440, 1000, "business"), (390, 844, "business-mobile")]:
+            for width, height, name in [(1440, 1000, "business"), (390, 844, "business-mobile"), (320, 720, "business-small")]:
                 call("Emulation.setDeviceMetricsOverride", {"width":width,"height":height,"deviceScaleFactor":1,"mobile":False})
-                if width == 390:
+                if width < 1440:
                     call("Page.navigate", {"url":"about:blank"})
                     wait_for(lambda: evaluate("location.href === 'about:blank'"))
                     call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
@@ -119,7 +132,18 @@ def main():
                 shot = call("Page.captureScreenshot", {"format":"png","captureBeyondViewport":True})
                 (OUT / f"{name}.png").write_bytes(base64.b64decode(shot["data"]))
                 assert evaluate("document.querySelector('#follow').hidden")
-                evaluate("document.querySelectorAll('[data-say]')[1].click()")
+                evaluate("document.querySelector('#demo30Btn').click()")
+                assert evaluate("document.querySelector('#answer').textContent.includes('Simulated fault')")
+                evaluate("document.querySelector('#buttons button').click()")
+                wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('MeiSol Demo Retail')"))
+                assert evaluate("document.querySelector('#kpiReceipts').textContent==='0' && document.documentElement.scrollWidth <= innerWidth")
+                evaluate("document.querySelectorAll('#buttons button')[1].click()")
+                wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('Declined')"))
+                evaluate("document.querySelector('#input').value='Send fifteen boxes';document.querySelector('form').requestSubmit()")
+                wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('No dispatch')"))
+                evaluate("document.querySelector('#input').value='B17 remaining?';document.querySelector('#input').focus()")
+                call("Input.dispatchKeyEvent", {"type":"keyDown","key":"Enter","text":"\r","windowsVirtualKeyCode":13})
+                call("Input.dispatchKeyEvent", {"type":"keyUp","key":"Enter","windowsVirtualKeyCode":13})
                 wait_for(lambda: evaluate("!document.querySelector('#follow').hidden"))
                 evaluate("document.querySelector('#follow').click()")
                 wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('Original instruction')"))
@@ -140,6 +164,8 @@ def main():
                     wait_for(lambda: evaluate(f"document.querySelector('#answer').textContent.includes('{expected}')"))
                 evaluate("document.querySelector('#buttons button').click()")
                 wait_for(lambda: evaluate("document.querySelector('#activity small')?.textContent") == "Receipt #1")
+                evaluate("document.querySelector('#exportBtn').click()")
+                wait_for(lambda: evaluate("document.querySelector('#status').textContent.includes('Exported')"))
                 evaluate("document.querySelector('#activity button').click()")
                 wait_for(lambda: evaluate("document.querySelector('#answer').textContent.startsWith('Hello')"))
                 assert evaluate("document.querySelector('#answer').textContent").find("145 pieces")>=0
@@ -147,6 +173,8 @@ def main():
                 wait_for(lambda: evaluate("document.querySelector('#status').textContent.includes('Nothing was replayed')"))
                 assert evaluate("document.querySelector('#follow').hidden && document.querySelector('#kpiReceipts').textContent==='0'")
                 print(name,"401 recovery, query, PO review, decline, limit, negative, approved dispatch, buyer preview passed")
+            assert not issues, issues
+            assert list(Path(profile).glob("meisol_business_receipts*.json"))
             ws.close()
         finally:
             if browser:
