@@ -3,6 +3,9 @@
 Translates confirmation prompts into Indic languages (e.g. Tamil, Hindi) and
 performs a deterministic check that key identifiers and numeric values survived
 translation. Never acts as human authorization.
+
+Limitation: Numeric/ID token equality is NOT full semantic verification — it
+cannot guarantee action type, polarity, or spoken comprehension are preserved.
 """
 
 from __future__ import annotations
@@ -29,6 +32,10 @@ class TranslationCheckResult:
     preserved_tokens: tuple[str, ...]
     missing_tokens: tuple[str, ...]
     latency_ms: float
+    semantic_verified: bool = False
+    verification_note: str = (
+        "Token preservation only — does not verify action, polarity, or spoken comprehension."
+    )
 
 
 def _critical_tokens(text: str) -> list[str]:

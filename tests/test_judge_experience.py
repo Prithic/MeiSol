@@ -80,3 +80,33 @@ def test_business_html_has_interactive_demo_guided_flow_and_evidence_panel():
     assert "MeiSol App Defects" in html
     assert "Early-Access Research" in html
     assert "not model bugs" in html
+    # Protected live-token mismatch handled explicitly without exposing any token
+    assert "Protected live · Token required" in html
+    assert "live_token_required" in html
+    # Async race guard on audio transcription
+    assert "if(ticket!==revision)return;" in html
+    # Guided flow tracks current transaction rather than raw historical receipt count
+    assert "committedThisTurn" in html
+    # Direct evidence links present
+    assert "SARVAM_FEEDBACK.md" in html
+    assert "FINAL_ADVERSARIAL_REVIEW.md" in html
+    assert "HUMAN_SPEECH_PROTOCOL.md" in html
+
+
+def test_translate_confirmation_marks_semantic_verification_false():
+    from meisol.translate import TranslationCheckResult
+
+    sample = TranslationCheckResult(
+        ok=True,
+        model="mayura:v1",
+        source_language_code="en-IN",
+        target_language_code="ta-IN",
+        source_text="Dispatch 15 pieces for B17",
+        translated_text="B17 15",
+        preserved_tokens=("B17", "15"),
+        missing_tokens=(),
+        latency_ms=10.0,
+    )
+    assert sample.semantic_verified is False
+    assert "does not verify action, polarity" in sample.verification_note
+

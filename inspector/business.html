@@ -81,7 +81,15 @@ progress::-webkit-progress-value{background:#348d6f}
 .actions{flex-wrap:wrap;margin-top:14px}
 .result{margin-top:12px;border:1px solid #b7d8c5;border-left:5px solid #288061;background:#fcfffa}
 .result.warn{border-color:#e4a162;border-left-color:#c96d20;background:#fffaf4}
+.result.blocked{border-color:#e5a5a0;border-left-color:#b4342c;background:#fdf6f5}
+.result.approved{border-color:#84c9a8;border-left-color:#1b7a56;background:#f2fbf6}
+.result.awaiting{border-color:#98b8ad;border-left-color:#124e40;background:#f5faf7}
 .result p{margin-top:6px;font-size:16.5px;line-height:1.45}
+.state-tag{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:#e9f4e9;color:#16543d}
+.result.blocked .state-tag{background:#fbe6e4;color:#8e251e}
+.result.warn .state-tag{background:#f8ecd4;color:#705022}
+.result.awaiting .state-tag{background:#e2efe9;color:#124e40}
+.ev-card a{font-size:12px;font-weight:600;display:inline-block;margin-top:6px}
 .badge-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 footer{text-align:center;color:var(--muted);font-size:13px;margin:22px 0 38px}
 dialog{width:min(92%,465px);padding:26px;border:1px solid var(--line);border-radius:18px;color:inherit;box-shadow:0 20px 50px rgba(15,40,32,.22)}
@@ -115,7 +123,7 @@ iframe{width:100%;border:1px solid var(--line);height:84vh;margin:16px 0;border-
 .ev-card .tag.beta{background:#f8ecd4;color:#705022}
 .ev-card p{margin-top:4px;color:var(--muted);font-size:12.5px;line-height:1.45}
 @media(max-width:850px){.steps{grid-template-columns:repeat(2,1fr)}.evidence-grid{grid-template-columns:1fr}.receipt-grid{grid-template-columns:1fr}}
-@media(max-width:620px){.kpis{grid-template-columns:repeat(2,1fr)}.brand{font-size:17px;gap:7px}.brand svg{width:36px;height:36px}.mode{font-size:11px;padding:5px 8px}.title{margin:18px 0 12px}h1{font-size:28px}.title .primary{font-size:13px;padding:9px 12px}.speak{display:block}.voice{padding:18px}.voice .mic{position:absolute;left:18px;top:20px;width:46px;height:46px;box-shadow:0 0 0 5px #ffffff14}.mic svg{width:23px;height:23px}.entry>.row{padding-left:60px;min-height:52px;gap:6px}.voice h2{font-size:16.5px;line-height:1.25}.voice select{max-width:96px;font-size:12.5px;padding:6px 8px}.voice form button{padding:9px 12px}.samples button,.samples .btn{font-size:12px;padding:7px 10px}.grid{margin-top:14px;gap:14px}.pad,.orders .row{padding:16px}thead{display:none}tr{display:grid;grid-template-columns:1fr auto;align-items:center;padding:13px 16px;gap:6px;border-top:1px solid var(--line)}td,td:first-child,td:last-child{border:none;padding:0}td:nth-child(2){grid-row:2;grid-column:1;font-size:13px}td:nth-child(3){text-align:right}td:nth-child(2):before{content:"Sent  "}.title .muted{font-size:12px}.entry input{font-size:16px}h2{font-size:17px}}
+@media(max-width:620px){.kpis{grid-template-columns:repeat(2,1fr)}.bar{min-height:auto;padding-top:8px;padding-bottom:6px;gap:4px}nav button{padding:8px 4px;font-size:13px}.brand{font-size:17px;gap:7px}.brand svg{width:36px;height:36px}.mode{font-size:11px;padding:5px 8px}.title{margin:18px 0 12px}h1{font-size:28px}.title .primary{font-size:13px;padding:9px 12px}.speak{display:block}.voice{padding:18px}.voice .mic{position:absolute;left:18px;top:20px;width:46px;height:46px;box-shadow:0 0 0 5px #ffffff14}.mic svg{width:23px;height:23px}.entry>.row{padding-left:60px;min-height:52px;gap:6px}.voice h2{font-size:16.5px;line-height:1.25}.voice select{max-width:96px;font-size:12.5px;padding:6px 8px}.voice form button{padding:9px 12px}.samples button,.samples .btn{font-size:12px;padding:7px 10px}.grid{margin-top:14px;gap:14px}.pad,.orders .row{padding:16px}thead{display:none}tr{display:grid;grid-template-columns:1fr auto;align-items:center;padding:13px 16px;gap:6px;border-top:1px solid var(--line)}td,td:first-child,td:last-child{border:none;padding:0}td:nth-child(2){grid-row:2;grid-column:1;font-size:13px}td:nth-child(3){text-align:right}td:nth-child(2):before{content:"Sent  "}.title .muted{font-size:12px}.entry input{font-size:16px}h2{font-size:17px}}
 </style></head>
 <body><header><div class="bar"><div class="brand"><svg viewBox="0 0 28 28"><path d="M3 12v5m5-10v15m5-19v15m5-11v6m5-3v3M15 21l3 3 7-8"/></svg><div>MeiSol Business<small lang="ta">மெய்ச்சொல்</small></div></div><nav><button id="home" aria-pressed="true">Live Order Desk</button><button id="tech" aria-pressed="false">Under the Hood</button></nav><span class="mode" id="mode">Simulation</span></div></header>
 <main><section id="desk">
@@ -136,13 +144,13 @@ iframe{width:100%;border:1px solid var(--line);height:84vh;margin:16px 0;border-
   <button id="follow" hidden data-say="Athula 15 pieces dispatch pannunga">Dispatch 15 from selected order</button>
   <button data-say="B17 ஆர்டர் அனுப்பாதீங்க">Block negation (Tamil)</button>
   <button data-say="Dispatch 500 pieces for B17">Test 200-pc limit</button>
-  <label class="btn">Upload audio<input class="file" id="sound" type="file" accept="audio/*"></label>
+  <label class="btn" id="uploadAudioLabel" title="Requires live mode">Upload audio<input class="file" id="sound" type="file" accept="audio/*"></label>
 </div>
 <div class="lang-hint" id="langHint">Start with “B17 remaining?” to select an order. Only supported phrases can be reviewed. Check the transcript before approval.</div>
 <div class="lang-hint" id="activeCtx" hidden></div>
 </div></div></section>
 <div id="status" role="status" aria-live="polite"></div>
-<section id="reply" class="card pad result" hidden><div class="badge-row"><h2 id="headline"></h2></div><p id="answer"></p><div class="actions" id="buttons"></div><div id="player"></div></section>
+<section id="reply" class="card pad result" hidden><div class="badge-row"><span class="state-tag" id="stateTag">Update</span><h2 id="headline"></h2></div><p id="answer"></p><div class="actions" id="buttons"></div><div id="player"></div></section>
 <div class="kpis" aria-label="Session order metrics">
   <div class="kpi"><small>Pending orders</small><strong id="kpiPending">—</strong></div>
   <div class="kpi"><small>Remaining pieces</small><strong id="kpiRemaining">—</strong></div>
@@ -154,9 +162,9 @@ iframe{width:100%;border:1px solid var(--line);height:84vh;margin:16px 0;border-
 <section class="card evidence" aria-label="Beta Testers engineering findings">
   <div class="row"><h2>Beta Testers · Origin-Separated Evidence</h2><span class="pill">No unverified claims</span></div>
   <div class="evidence-grid">
-    <div class="ev-card"><span class="tag">Public Sarvam Models</span><b>Observed API Findings</b><p>Saaras + 105B corrupted code-mixed IDs (B17) in 4/10 languages. Pure-Odia negation flipped in 2/2 ablation trials. IndicVoices Tamil (CC-BY-4.0, n=10): 0.4081 corpus WER (general speech only).</p></div>
-    <div class="ev-card"><span class="tag app">MeiSol App Defects</span><b>Caught &amp; Fixed Locally</b><p>Parser grammar tightening, silent active-ID switching block, PO policy-before-mutation check, and evaluator exception capture (144+ automated tests passing). These are app bugs, not model bugs.</p></div>
-    <div class="ev-card"><span class="tag beta">Early-Access Research</span><b>Spoken-Receipt Evaluation</b><p>Private format &amp; workflow checks ran with valid WAV output. Blinded human listening comprehension (15 vs 50 &amp; warning tone) and comparative disclosure clearance remain pending.</p></div>
+    <div class="ev-card"><span class="tag">Public Sarvam Models</span><b>Observed API Findings</b><p>Saaras + 105B corrupted code-mixed IDs (B17) in 4/10 languages. Pure-Odia negation flipped in 2/2 ablation trials. IndicVoices Tamil (CC-BY-4.0, n=10): 0.4081 corpus WER (general speech only).</p><a href="https://github.com/Prithic/MeiSol/blob/main/SARVAM_FEEDBACK.md" target="_blank" rel="noopener">View sanitized findings →</a></div>
+    <div class="ev-card"><span class="tag app">MeiSol App Defects</span><b>Caught &amp; Fixed Locally</b><p>Parser grammar tightening, silent active-ID switching block, PO policy-before-mutation check, and evaluator exception capture (147+ automated tests). These are app bugs, not model bugs.</p><a href="https://github.com/Prithic/MeiSol/blob/main/docs/FINAL_ADVERSARIAL_REVIEW.md" target="_blank" rel="noopener">View adversarial review →</a></div>
+    <div class="ev-card"><span class="tag beta">Early-Access Research</span><b>Spoken-Receipt Evaluation</b><p>Private format &amp; workflow checks ran with valid WAV output. Blinded human listening (15 vs 50 &amp; warning tone) and disclosure clearance remain pending. No consented public audio replay yet.</p><a href="https://github.com/Prithic/MeiSol/blob/main/docs/HUMAN_SPEECH_PROTOCOL.md" target="_blank" rel="noopener">View listening protocol →</a></div>
   </div>
 </section>
 <footer>Your business, in your language. · Fictional orders only · No real messages or shipments are sent</footer></section>
@@ -169,7 +177,7 @@ window.speechSynthesis?.getVoices();
 el('lang').onchange=()=>{
  el('langHint').textContent=live?'Selected language for transcription and spoken review. Command patterns are limited.':'Device recognition depends on installed speech packs. No live Sarvam inference. English read-back only.';
 };
-let sid,live=false,busy=false,latest='',revision=0,recording,url;
+let sid,live=false,busy=false,latest='',revision=0,recording,url,prevHistoryCount=0;
 function tab(hood){
  el('desk').hidden=hood;el('hood').hidden=!hood;el('home').setAttribute('aria-pressed',!hood);el('tech').setAttribute('aria-pressed',hood);
  if(hood&&!el('lab').src)el('lab').src='/lab'
@@ -179,7 +187,7 @@ async function api(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-MeiSol-Session':sid},body:JSON.stringify(data)});
  const d=await res.json();
  if(res.status===401){
-  clear();const fresh=await(await fetch('/api/session')).json();sid=fresh.session_id;
+  clear();prevHistoryCount=0;const fresh=await(await fetch('/api/session')).json();sid=fresh.session_id;
   render(await (await fetch('/desk/state',{method:'POST',headers:{'X-MeiSol-Session':sid},body:'{}'})).json());
   throw Error('Session expired. A fresh demo was opened. Nothing was replayed. Review the new orders first.');
  }
@@ -202,9 +210,11 @@ function render(d){
  el('kpiSent').textContent=totalSent+' pcs';
  el('kpiReceipts').textContent=d.history.length;
  el('follow').hidden=!d.active_order;el('follow').textContent='Dispatch 15 from '+d.active_order;
+ const committedThisTurn=d.history.length>prevHistoryCount&&!d.review&&!d.note&&/dispatched|saved/i.test(d.message||'');
+ prevHistoryCount=d.history.length;
  const s1=el('st1'),s2=el('st2'),s3=el('st3'),s4=el('st4');
  [s1,s2,s3,s4].forEach(n=>n.className='step');
- if(d.history.length&&!d.review){s1.classList.add('done');s2.classList.add('done');s3.classList.add('done');s4.classList.add('active')}
+ if(committedThisTurn){s1.classList.add('done');s2.classList.add('done');s3.classList.add('done');s4.classList.add('active')}
  else if(d.review){s1.classList.add('done');s2.classList.add('done');s3.classList.add('active')}
  else if(d.active_order){s1.classList.add('done');s2.classList.add('active')}
  else{s1.classList.add('active')}
@@ -226,7 +236,17 @@ function render(d){
   if(event.kind==='dispatch')button(box,'Buyer voice note',()=>run('note',{version:event.version}),'link')
  }
  if(!d.message)return;
- latest=d.message;const p=d.review;el('reply').hidden=false;el('reply').classList.toggle('warn',/blocked|negative|not found|Please give|Multiple|must be/i.test(latest));
+ latest=d.message;const p=d.review;const rbox=el('reply');rbox.hidden=false;
+ rbox.classList.remove('warn','blocked','approved','awaiting');
+ const isBlocked=/blocked|negative|not found|unsupported/i.test(latest);
+ const isClarify=/Please give|Multiple|must be|Ambiguous|Declined|clarify/i.test(latest);
+ const isApproved=!p&&!d.note&&/dispatched|saved/i.test(latest)&&committedThisTurn;
+ if(p){rbox.classList.add('awaiting');el('stateTag').textContent='Awaiting approval'}
+ else if(isBlocked){rbox.classList.add('blocked');el('stateTag').textContent='Blocked'}
+ else if(isClarify){rbox.classList.add('warn');el('stateTag').textContent='Clarify'}
+ else if(isApproved){rbox.classList.add('approved');el('stateTag').textContent='Approved'}
+ else if(d.note){el('stateTag').textContent='Preview only'}
+ else{el('stateTag').textContent='Info'}
  el('headline').textContent=p?(p.kind==='po'?'Review purchase order':'Verified Voice Receipt · Awaiting approval'):d.note?'Buyer update · Preview only (not sent)':'Order desk update';
  el('answer').textContent=latest;
  if(p?.transcript){
@@ -273,9 +293,12 @@ el('add').onclick=()=>el('upload').showModal();el('cache').onclick=()=>{el('uplo
 async function encoded(file){if(!file||file.size>2097152)throw Error('Choose a file up to 2 MB.');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Cannot read file.'));reader.readAsDataURL(file)})}
 el('pdf').onchange=async e=>{el('upload').close();try{await run('po',{pdf:await encoded(e.target.files[0])})}catch(err){statusText(err.message)}finally{e.target.value=''}};
 async function audio(file){
- try{if(!live)throw Error('Offline demo mode: audio upload uses Sarvam Saaras in live mode. Pick a sample chip below or type your instruction.');
+ const ticket=revision;
+ try{if(!live)throw Error('Interactive demo mode: audio upload uses Sarvam Saaras in live mode. Pick a sample chip below or type your instruction.');
  if(!file||file.size<256)throw Error('Recording was empty or too short. Speak for a moment and try again, or type your instruction.');
- statusText('Transcribing with Sarvam Saaras…');const d=await api('/api/transcribe_upload',{audio_base64:await encoded(file),ext:file.type.includes('wav')?'wav':'webm',language_code:el('lang').value});el('input').value=d.transcript;run('command',{text:d.transcript})}catch(e){statusText(e.message)}
+ statusText('Transcribing with Sarvam Saaras…');const d=await api('/api/transcribe_upload',{audio_base64:await encoded(file),ext:file.type.includes('wav')?'wav':'webm',language_code:el('lang').value});
+ if(ticket!==revision)return;
+ el('input').value=d.transcript;run('command',{text:d.transcript})}catch(e){if(ticket===revision)statusText(e.message)}
 }
 el('sound').onchange=e=>audio(e.target.files[0]);
 el('mic').onclick=async()=>{
@@ -296,5 +319,5 @@ el('mic').onclick=async()=>{
  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});const r=new MediaRecorder(stream),chunks=[];recording=r;r.ondataavailable=e=>chunks.push(e.data);r.onstop=()=>{stream.getTracks().forEach(t=>t.stop());recording=null;el('ask').textContent='Speak or type an instruction';el('mic').classList.remove('on');audio(new Blob(chunks,{type:r.mimeType}))};r.start();el('ask').textContent='Listening… tap again to stop';el('mic').classList.add('on');setTimeout(()=>{if(r.state==='recording')r.stop()},15000)}
  catch{stream?.getTracks().forEach(t=>t.stop());recording=null;statusText('Microphone unavailable or permission denied. Type your instruction instead.')}
 };
-(async()=>{const d=await(await fetch('/api/session')).json();sid=d.session_id;live=!d.demo_mode&&d.live_key_configured;el('mode').textContent=live?'Live Sarvam · Simulation':'Interactive Demo · No live API calls';el('mode').classList.toggle('live',live);el('policy').textContent=live?'PDF up to 2 MB. Uploading sends the document to Sarvam Document AI. Use fictional data only.':'Interactive demo · Choose the sample PDF or use its cached extraction. Fresh PDF extraction requires live mode.';await run('state',{})})().catch(()=>statusText('Unable to start. Reload to reconnect.'));
+(async()=>{const d=await(await fetch('/api/session')).json();sid=d.session_id;const protectedLive=!d.demo_mode&&d.live_key_configured&&d.live_token_required;live=!d.demo_mode&&d.live_key_configured&&!d.live_token_required;el('mode').textContent=live?'Live Sarvam · Simulation':protectedLive?'Protected live · Token required':'Interactive Demo · No live API calls';el('mode').classList.toggle('live',live);el('uploadAudioLabel').title=live?'Upload WAV/WebM for Sarvam Saaras':'Requires live mode (Interactive Demo active)';el('mic').title=live?'Record voice instruction (Sarvam Saaras)':'Interactive Demo: live mic requires live mode';el('policy').textContent=live?'PDF up to 2 MB. Uploading sends the document to Sarvam Document AI. Use fictional data only.':protectedLive?'Live server requires X-MeiSol-Live-Token authorization. Use the cached sample PDF below.':'Interactive demo · Choose the sample PDF or use its cached extraction. Fresh PDF extraction requires live mode.';await run('state',{})})().catch(()=>statusText('Unable to start. Reload to reconnect.'));
 </script></body></html>

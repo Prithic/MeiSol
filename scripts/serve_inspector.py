@@ -395,6 +395,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     "session_id": sess.session_id,
                     "demo_mode": DEMO_MODE,
                     "live_key_configured": _live_key_available(),
+                    "live_token_required": REQUIRE_LIVE_TOKEN,
                 }
             )
             return
