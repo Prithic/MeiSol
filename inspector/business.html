@@ -122,12 +122,21 @@ iframe{width:100%;border:1px solid var(--line);height:84vh;margin:16px 0;border-
 .ev-card .tag.app{background:#e7eff8;color:#1f4875}
 .ev-card .tag.beta{background:#f8ecd4;color:#705022}
 .ev-card p{margin-top:4px;color:var(--muted);font-size:12.5px;line-height:1.45}
-@media(max-width:850px){.steps{grid-template-columns:repeat(2,1fr)}.evidence-grid{grid-template-columns:1fr}.receipt-grid{grid-template-columns:1fr}}
+.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.cmp{border-radius:12px;padding:12px 14px;border:1px solid var(--line);background:#fafbf8;font-size:13.5px}
+.cmp.bad{border-color:#e5a5a0;background:#fdf6f5}
+.cmp.good{border-color:#84c9a8;background:#f2fbf6}
+.cmp small{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px;color:var(--muted)}
+.cmp.bad small{color:#8e251e}.cmp.good small{color:#16543d}
+.cmp strong{display:block;font-size:20px;margin-bottom:2px}
+.peach-btn{background:#ffbd88;color:#1f382f;border-color:#f0a870}
+.peach-btn:hover{background:#ffca9f;border-color:#e89b60}
+@media(max-width:850px){.compare-grid{grid-template-columns:1fr}.steps{grid-template-columns:repeat(2,1fr)}.evidence-grid{grid-template-columns:1fr}.receipt-grid{grid-template-columns:1fr}}
 @media(max-width:620px){.kpis{grid-template-columns:repeat(2,1fr)}.bar{min-height:auto;padding-top:8px;padding-bottom:6px;gap:4px}nav button{padding:8px 4px;font-size:13px}.brand{font-size:17px;gap:7px}.brand svg{width:36px;height:36px}.mode{font-size:11px;padding:5px 8px}.title{margin:18px 0 12px}h1{font-size:28px}.title .primary{font-size:13px;padding:9px 12px}.speak{display:block}.voice{padding:18px}.voice .mic{position:absolute;left:18px;top:20px;width:46px;height:46px;box-shadow:0 0 0 5px #ffffff14}.mic svg{width:23px;height:23px}.entry>.row{padding-left:60px;min-height:52px;gap:6px}.voice h2{font-size:16.5px;line-height:1.25}.voice select{max-width:96px;font-size:12.5px;padding:6px 8px}.voice form button{padding:9px 12px}.samples button,.samples .btn{font-size:12px;padding:7px 10px}.grid{margin-top:14px;gap:14px}.pad,.orders .row{padding:16px}thead{display:none}tr{display:grid;grid-template-columns:1fr auto;align-items:center;padding:13px 16px;gap:6px;border-top:1px solid var(--line)}td,td:first-child,td:last-child{border:none;padding:0}td:nth-child(2){grid-row:2;grid-column:1;font-size:13px}td:nth-child(3){text-align:right}td:nth-child(2):before{content:"Sent  "}.title .muted{font-size:12px}.entry input{font-size:16px}h2{font-size:17px}}
 </style></head>
 <body><header><div class="bar"><div class="brand"><svg viewBox="0 0 28 28"><path d="M3 12v5m5-10v15m5-19v15m5-11v6m5-3v3M15 21l3 3 7-8"/></svg><div>MeiSol Business<small lang="ta">மெய்ச்சொல்</small></div></div><nav><button id="home" aria-pressed="true">Live Order Desk</button><button id="tech" aria-pressed="false">Under the Hood</button></nav><span class="mode" id="mode">Simulation</span></div></header>
 <main><section id="desk">
-<div class="row title"><div><h1>Order desk</h1><p class="muted">Kaveri Cotton Mills · Tiruppur · Fictional interactive demo (no live provider calls unless live mode is enabled)</p></div><button class="primary" id="add"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Upload PO</button></div>
+<div class="row title"><div><h1>Order desk</h1><p class="muted">Kaveri Cotton Mills · Tiruppur · Fictional interactive demo (no live provider calls unless live mode is enabled)</p></div><div class="actions" style="margin-top:0"><button class="peach-btn" id="demo30Btn" type="button">Try 15 vs 50 Demo</button><button class="primary" id="add"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Upload PO</button></div></div>
 <div class="steps" id="steps" aria-label="Guided verification flow">
   <div class="step active" id="st1"><b>1</b>Select order</div>
   <div class="step" id="st2"><b>2</b>Propose dispatch</div>
@@ -290,6 +299,23 @@ el('input').oninput=clear;
 document.querySelector('form').onsubmit=e=>{e.preventDefault();run('command',{text:el('input').value})};
 for(const n of document.querySelectorAll('[data-say]'))n.onclick=()=>{el('input').value=n.dataset.say;run('command',{text:n.dataset.say})};
 el('add').onclick=()=>el('upload').showModal();el('cache').onclick=()=>{el('upload').close();run('po',{cached:true})};
+el('demo30Btn').onclick=()=>{
+ clear();
+ const rbox=el('reply');rbox.hidden=false;rbox.classList.remove('warn','blocked','approved','awaiting');rbox.classList.add('blocked');
+ el('stateTag').textContent='Simulated discrepancy';
+ el('headline').textContent='Why MeiSol checks before executing: 15 vs 50 pieces';
+ const ans=el('answer');ans.textContent='Simulated fault — NOT live model output. The speaker asked for 15 pieces and explicitly excluded 50. MeiSol blocks the wrong proposal so B17 stays unchanged.';
+ const grid=node(ans,'div','','compare-grid');
+ const bad=node(grid,'div','','cmp bad');node(bad,'small','Simulated wrong proposal');node(bad,'strong','50 pieces');node(bad,'span','Dropped “not 50” · Would over-ship 35 extra pcs.');
+ const good=node(grid,'div','','cmp good');node(good,'small','Original instruction');node(good,'strong','15 pieces · B17');node(good,'span','“Dispatch 15 pieces for B17, not 50.” (160 pcs remain on PO).');
+ const btns=el('buttons');btns.replaceChildren();
+ button(btns,'Review valid 15-pc dispatch →',()=>{el('input').value='Dispatch 15 pieces for B17, not 50';run('command',{text:el('input').value})},'primary');
+ button(btns,'Dismiss',clear);
+ [el('st1'),el('st2'),el('st3'),el('st4')].forEach(n=>n.className='step');
+ el('st1').classList.add('done');el('st2').classList.add('done');el('st3').classList.add('active');
+ rbox.scrollIntoView({block:'nearest'});
+ statusText('Simulated 15 vs 50 discrepancy shown. Zero ledger changes made.');
+};
 async function encoded(file){if(!file||file.size>2097152)throw Error('Choose a file up to 2 MB.');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Cannot read file.'));reader.readAsDataURL(file)})}
 el('pdf').onchange=async e=>{el('upload').close();try{await run('po',{pdf:await encoded(e.target.files[0])})}catch(err){statusText(err.message)}finally{e.target.value=''}};
 async function audio(file){

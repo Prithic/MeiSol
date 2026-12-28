@@ -61,6 +61,8 @@ RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "15"))
 CONFIRM_TTL_SECONDS = int(os.environ.get("CONFIRM_TTL_SECONDS", "120"))
 MAX_GLOBAL_LIVE_CALLS = int(os.environ.get("MAX_GLOBAL_LIVE_CALLS", "100"))
 MAX_CONCURRENT_LIVE_CALLS = int(os.environ.get("MAX_CONCURRENT_LIVE_CALLS", "3"))
+# Optional path to persist global live-call reservations atomically across restarts.
+BUDGET_FILE = Path(os.environ["MEISOL_BUDGET_FILE"]) if os.environ.get("MEISOL_BUDGET_FILE", "").strip() else None
 # When true, live API endpoints require a matching X-MeiSol-Live-Token header.
 # Fails closed if enabled without MEISOL_LIVE_TOKEN configured server-side.
 REQUIRE_LIVE_TOKEN = os.environ.get("MEISOL_REQUIRE_LIVE_TOKEN", "false").lower() in ("1", "true", "yes")
@@ -132,10 +134,41 @@ def _check_rate_limit(ip: str) -> bool:
         return True
 
 
+def _read_budget_count(path: Path) -> int:
+    if not path.exists():
+        return 0
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or type(raw.get("used")) is not int or raw["used"] < 0:
+        raise ValueError("Invalid budget state file")
+    return int(raw["used"])
+
+
+def _write_budget_count(path: Path, used: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps({"used": used, "limit": MAX_GLOBAL_LIVE_CALLS}), encoding="utf-8")
+    tmp.replace(path)
+
+
 def _consume_live_budget(calls: int = 1) -> bool:
+    """Reserve global live-call budget atomically; fails closed on corrupt/unwritable state."""
     global _GLOBAL_LIVE_CALLS
     with _LOCK:
-        if calls < 1 or _GLOBAL_LIVE_CALLS + calls > MAX_GLOBAL_LIVE_CALLS:
+        if calls < 1:
+            return False
+        if BUDGET_FILE is not None:
+            try:
+                current = _read_budget_count(BUDGET_FILE)
+                if current + calls > MAX_GLOBAL_LIVE_CALLS:
+                    _GLOBAL_LIVE_CALLS = current
+                    return False
+                new_val = current + calls
+                _write_budget_count(BUDGET_FILE, new_val)
+                _GLOBAL_LIVE_CALLS = new_val
+                return True
+            except Exception:
+                return False
+        if _GLOBAL_LIVE_CALLS + calls > MAX_GLOBAL_LIVE_CALLS:
             return False
         _GLOBAL_LIVE_CALLS += calls
         return True
@@ -365,6 +398,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     "demo_mode": DEMO_MODE,
                     "live_key_configured": _live_key_available(),
                     "live_token_required": REQUIRE_LIVE_TOKEN,
+                    "budget_persistent": BUDGET_FILE is not None,
                     "global_live_calls_used": _GLOBAL_LIVE_CALLS,
                     "global_live_calls_limit": MAX_GLOBAL_LIVE_CALLS,
                 }
