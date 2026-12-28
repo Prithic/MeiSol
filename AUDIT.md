@@ -1,3 +1,5 @@
+> Historical checkpoint. See the [current branch review](docs/FINAL_ADVERSARIAL_REVIEW.md) for updated evidence.
+
 # Independent engineering audit
 Baseline: e0e2820c891a7b5c0ae69635af28ffa982467c5d, main, clean working tree before audit. 104 tests passed with python -m pytest -q. Remote HEAD lookup failed due to DNS; local tracking status does not establish current remote HEAD. No AGENTS.md found in repository.
 

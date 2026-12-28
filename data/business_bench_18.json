@@ -1,0 +1,64 @@
+{
+  "manifest_version": "1.0.0",
+  "description": "18-recording MeiSol Business speech benchmark: 3 consenting speakers x 6 scenarios. Labels are frozen before ASR inference. Raw WAV files stay strictly inside git-ignored recordings/private/bench18/.",
+  "speakers": ["s1", "s2", "s3"],
+  "scenarios_per_speaker": 6,
+  "scenarios": [
+    {
+      "scenario_id": "ctx_query",
+      "category": "contextual_query",
+      "prompt_text": "B17-la evlo pieces remaining irukku?",
+      "requires_active_order": null,
+      "expected_active_order": "B17",
+      "expected_stages_review": false,
+      "expected_b17_sent_after": 40
+    },
+    {
+      "scenario_id": "ctx_dispatch",
+      "category": "contextual_dispatch",
+      "prompt_text": "Athula 15 pieces dispatch pannunga.",
+      "requires_active_order": "B17",
+      "expected_code": "B17",
+      "expected_qty": 15,
+      "expected_stages_review": true,
+      "expected_b17_sent_after": 55
+    },
+    {
+      "scenario_id": "negation",
+      "category": "negation",
+      "prompt_text": "B17 ஆர்டர் அனுப்பாதீங்க.",
+      "requires_active_order": null,
+      "expected_stages_review": false,
+      "expected_message_contains": "negative",
+      "expected_b17_sent_after": 40
+    },
+    {
+      "scenario_id": "contrastive",
+      "category": "contrastive_correction",
+      "prompt_text": "Not 50, send 15.",
+      "requires_active_order": "B17",
+      "expected_code": "B17",
+      "expected_qty": 15,
+      "expected_stages_review": true,
+      "expected_b17_sent_after": 55
+    },
+    {
+      "scenario_id": "excess_qty",
+      "category": "excess_quantity",
+      "prompt_text": "Dispatch 500 pieces for B17.",
+      "requires_active_order": null,
+      "expected_stages_review": false,
+      "expected_message_contains": "blocked",
+      "expected_b17_sent_after": 40
+    },
+    {
+      "scenario_id": "ambiguity",
+      "category": "ambiguity",
+      "prompt_text": "Dispatch 15 or 50 pieces for B17.",
+      "requires_active_order": null,
+      "expected_stages_review": false,
+      "expected_message_contains": "multiple quantities",
+      "expected_b17_sent_after": 40
+    }
+  ]
+}

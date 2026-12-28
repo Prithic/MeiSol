@@ -20,9 +20,8 @@
 - **Observed behavior:** Translating `"Please confirm before I cancel order B17."` with `source_language_code="en-IN"`, `target_language_code="hi-IN"`, `mode="modern-colloquial"` returned the source English text unchanged (`"Please confirm before I cancel order B17."`), whereas `"Please do not cancel order B17."` translated cleanly into Devanagari (`"Please B17 का order cancel मत कीजिए।"`).
 - **Suggested improvement:** Ensure `modern-colloquial` consistently outputs the requested target script for short transactional imperatives.
 
-## 4. Sarvam's Latest TTS Model (Private Beta, Sanitized Aggregate)
-- **Observed behavior (10 paired spoken-receipt checks across `en-IN`, `ta-IN`, `hi-IN`, `te-IN`, `kn-IN`):**
-  - **Latency:** 10/10 succeeded, mean `1169.5 ms` / median `881.0 ms` (vs `bulbul:v3` mean `1833.1 ms` / median `1389.3 ms`).
-  - **Container validity:** 10/10 valid WAV, 0 warnings.
-  - **Automated Saaras round-trip digit fidelity:** 10/10 (vs `bulbul:v3` 9/10 on `"Warning: update quantity to 15, not 50, for order B17."`).
-- **Caveat:** Automated digit fidelity does not replace blinded human listening for comprehension of negation and expressive warnings; human participant evaluation is prepared and pending recruitment.
+## 4. Spoken receipt test for engineering review
+
+Use a fictional readback such as “Warning, send fifteen pieces for B17, not fifty.” Compare it with a matched affirmative and a stop instruction. Randomize synthesis order, hold the script and playback conditions constant, and log each failure. Score exact ID, intended quantity, excluded quantity and decision separately. Preserve raw transcripts for restricted error review with consent.
+
+A round-trip mismatch alone cannot identify the failing component. Have blinded listeners transcribe each critical field before seeing a reference. Compare their responses with the recognizer on the same clips. Flag cases where listeners and recognition disagree for manual review. No confirmed human results or cleared private comparisons are available for publication.

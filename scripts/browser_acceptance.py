@@ -13,7 +13,7 @@ import urllib.request
 import websocket
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "reports" / "screenshots"
+OUT = ROOT / "reports" / "private" / "review-browser"
 
 
 def wait_for(fn, seconds=15):
@@ -110,9 +110,22 @@ def main():
             wait_for(lambda: evaluate("document.querySelector('#list tr') !== null"))
             for width, height, name in [(1440, 1000, "business"), (390, 844, "business-mobile")]:
                 call("Emulation.setDeviceMetricsOverride", {"width":width,"height":height,"deviceScaleFactor":1,"mobile":False})
+                if width == 390:
+                    call("Page.navigate", {"url":"about:blank"})
+                    wait_for(lambda: evaluate("location.href === 'about:blank'"))
+                    call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+                    wait_for(lambda: evaluate("document.querySelector('#list tr') !== null"))
                 assert evaluate("document.documentElement.scrollWidth <= innerWidth")
                 shot = call("Page.captureScreenshot", {"format":"png","captureBeyondViewport":True})
                 (OUT / f"{name}.png").write_bytes(base64.b64decode(shot["data"]))
+                assert evaluate("document.querySelector('#follow').hidden")
+                evaluate("document.querySelectorAll('[data-say]')[1].click()")
+                wait_for(lambda: evaluate("!document.querySelector('#follow').hidden"))
+                evaluate("document.querySelector('#follow').click()")
+                wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('Original instruction')"))
+                evaluate("document.querySelector('#lang').value='ta-IN';speak()")
+                assert evaluate("document.body.innerText.includes('Select English')")
+                evaluate("document.querySelector('#lang').value='en-IN'")
                 evaluate("document.querySelector('[data-say]').click()")
                 wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('pending orders')"))
                 evaluate("document.querySelector('#add').click()")
@@ -126,11 +139,14 @@ def main():
                     evaluate(f"document.querySelector('#input').value='{phrase}';document.querySelector('form').requestSubmit()")
                     wait_for(lambda: evaluate(f"document.querySelector('#answer').textContent.includes('{expected}')"))
                 evaluate("document.querySelector('#buttons button').click()")
-                wait_for(lambda: evaluate("document.querySelector('#activity small')?.textContent") == ("Receipt #1" if width==1440 else "Receipt #2"))
+                wait_for(lambda: evaluate("document.querySelector('#activity small')?.textContent") == "Receipt #1")
                 evaluate("document.querySelector('#activity button').click()")
                 wait_for(lambda: evaluate("document.querySelector('#answer').textContent.startsWith('Hello')"))
-                assert evaluate("document.querySelector('#answer').textContent").find("145 pieces" if width==1440 else "130 pieces")>=0
-                print(name,"query, PO review, decline, limit, negative, approved dispatch, buyer preview passed")
+                assert evaluate("document.querySelector('#answer').textContent").find("145 pieces")>=0
+                evaluate("sid='expired'; document.querySelector('#follow').click()")
+                wait_for(lambda: evaluate("document.querySelector('#status').textContent.includes('Nothing was replayed')"))
+                assert evaluate("document.querySelector('#follow').hidden && document.querySelector('#kpiReceipts').textContent==='0'")
+                print(name,"401 recovery, query, PO review, decline, limit, negative, approved dispatch, buyer preview passed")
             ws.close()
         finally:
             if browser:
