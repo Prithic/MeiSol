@@ -61,6 +61,10 @@ RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "15"))
 CONFIRM_TTL_SECONDS = int(os.environ.get("CONFIRM_TTL_SECONDS", "120"))
 MAX_GLOBAL_LIVE_CALLS = int(os.environ.get("MAX_GLOBAL_LIVE_CALLS", "100"))
 MAX_CONCURRENT_LIVE_CALLS = int(os.environ.get("MAX_CONCURRENT_LIVE_CALLS", "3"))
+# When true, live API endpoints require a matching X-MeiSol-Live-Token header.
+# Fails closed if enabled without MEISOL_LIVE_TOKEN configured server-side.
+REQUIRE_LIVE_TOKEN = os.environ.get("MEISOL_REQUIRE_LIVE_TOKEN", "false").lower() in ("1", "true", "yes")
+LIVE_ACCESS_TOKEN = os.environ.get("MEISOL_LIVE_TOKEN", "").strip()
 DEMO_MODE = os.environ.get("DEMO_MODE", "true").lower() in ("1", "true", "yes")
 AUDIO_RETENTION_SECONDS = 600
 
@@ -333,9 +337,16 @@ class InspectorHandler(BaseHTTPRequestHandler):
 
     def _guard_live_api(self, calls: int = 1) -> tuple[bool, int, str]:
         if DEMO_MODE:
-            return False, 503, "Offline demonstration mode is enabled."
+            return False, 503, "Interactive demo mode is enabled. No live provider calls are made."
         if not _live_key_available():
-            return False, 503, "Offline demo mode: live Sarvam API key is not configured on this server."
+            return False, 503, "Interactive demo mode: live Sarvam API key is not configured on this server."
+        if REQUIRE_LIVE_TOKEN:
+            import hmac
+            if not LIVE_ACCESS_TOKEN:
+                return False, 503, "Live access is disabled (server token not configured)."
+            supplied = (self.headers.get("X-MeiSol-Live-Token") or "").strip()
+            if not supplied or not hmac.compare_digest(supplied, LIVE_ACCESS_TOKEN):
+                return False, 403, "Separate live-session authorization is required."
         if not _check_rate_limit(self._client_ip()):
             return False, 429, f"Rate limit exceeded ({RATE_LIMIT_PER_MIN} live requests/minute)."
         if not _consume_live_budget(calls):
@@ -353,6 +364,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     "service": "meisol-inspector",
                     "demo_mode": DEMO_MODE,
                     "live_key_configured": _live_key_available(),
+                    "live_token_required": REQUIRE_LIVE_TOKEN,
                     "global_live_calls_used": _GLOBAL_LIVE_CALLS,
                     "global_live_calls_limit": MAX_GLOBAL_LIVE_CALLS,
                 }
