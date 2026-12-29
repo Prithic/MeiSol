@@ -22,4 +22,4 @@ Run the inspector in offline mode by setting `DEMO_MODE=true` in your shell befo
 - Use fictional orders and consented, publication-authorized material. Never commit keys, restricted preview artifacts, participant records or private documents.
 - Keep the existing review and authorization boundaries intact. Avoid unconditional claims of safety.
 
-Confirm that you have permission to contribute the material you submit. Do not copy third-party code or datasets without applicable permission and attribution. Licensing of this repository is a separate maintainer decision.
+Confirm that you have permission to contribute the material you submit. Do not copy third-party code or datasets without applicable permission and attribution. Original MeiSol contributions are intended to be available under the [MIT License](LICENSE). Preserve applicable third-party licenses and attribution; see [third-party notices](THIRD_PARTY_NOTICES.md).
