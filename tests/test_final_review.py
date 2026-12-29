@@ -255,3 +255,28 @@ def test_no_audio_for_untrusted_translation(monkeypatch, route, target):
     req.do_POST()
     data, status = responses[0]
     assert status in (200, 400, 422) and "error" in data and not data.get("ok")
+
+
+def test_forms_only_reuses_blinded_audio(tmp_path, monkeypatch):
+    import generate_experiment_b_ta as study
+    monkeypatch.setattr(study, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(study.sys, "argv", ["study", "--forms-only"])
+    monkeypatch.setattr(study, "SarvamAI", lambda **kwargs: pytest.fail("provider call"))
+    for i in range(len(study.TA_TRIALS)):
+        for style in ("neutral", "expressive"):
+            with wave.open(str(tmp_path / f"{i}-{style}.wav"), "wb") as wav:
+                wav.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+                wav.writeframes(bytes(160))
+    assert study.main() == 0
+    arms = list(tmp_path.glob("arm_*"))
+    assert len(arms) == 2
+    for arm in arms:
+        key = json.loads((arm / "key.json").read_text(encoding="utf8"))
+        assert len(key) == 8
+        folder = arm / "participant"
+        assert not (folder / "key.json").exists()
+        assert set(key) == {p.name for p in folder.glob("*.wav")}
+        assert "Lock what I heard" in (folder / "listen.html").read_text(encoding="utf8")
+    (tmp_path / "0-neutral.wav").unlink()
+    assert study.main() == 0
+    assert len(list(tmp_path.glob("arm_*"))) == 4

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Controlled Tamil/Tanglish Experiment B: neutral vs expressive (same pace=1.0).
+"""Controlled Tamil/Tanglish Experiment B: two temperature settings (same pace=1.0).
 
 CONFIDENTIALITY:
 - Reads preview model and speaker strictly from ignored `local.env`.
@@ -63,7 +63,7 @@ def _build_client(pcfg: PreviewTtsConfig) -> SarvamAI:
     return SarvamAI(**kwargs)
 
 
-def _build_blinded_folders() -> list[str]:
+def _build_blinded_folders(sources=None) -> list[str]:
     arms: list[str] = []
     for arm in range(2):
         folder = OUT_DIR / f"arm_{arm}_{secrets.token_hex(4)}"
@@ -74,7 +74,8 @@ def _build_blinded_folders() -> list[str]:
         for i, (task, spoken, correct) in enumerate(TA_TRIALS):
             style = ("neutral", "expressive")[(arm + i // 2) % 2]
             name = secrets.token_hex(6) + ".wav"
-            shutil.copyfile(OUT_DIR / f"{i}-{style}.wav", participant / name)
+            source = sources[i, style] if sources else OUT_DIR / f"{i}-{style}.wav"
+            shutil.copyfile(source, participant / name)
             key[name] = {
                 "pair": i,
                 "style": style,
@@ -93,6 +94,40 @@ def _build_blinded_folders() -> list[str]:
 
 
 def main() -> int:
+    if sys.argv[1:] == ["--forms-only"]:
+        # No provider initialization. Keep older arms and any responses intact.
+        import wave
+        sources = {}
+        for key_path in sorted(OUT_DIR.glob("arm_*/key.json")):
+            key = json.loads(key_path.read_text(encoding="utf8"))
+            for name, meta in key.items():
+                if Path(name).name != name or not name.endswith(".wav"):
+                    raise SystemExit("Invalid clip name.")
+                i, style = meta["pair"], meta["style"]
+                if (meta["spoken_script"], meta["expected_approve"]) != TA_TRIALS[i][1:]:
+                    raise SystemExit("Trial definition changed. Review the private key.")
+                clip = key_path.parent / "participant" / name
+                existing = sources.setdefault((i, style), clip)
+                if existing.read_bytes() != clip.read_bytes():
+                    raise SystemExit("Conflicting audio versions. Select a study cohort first.")
+        for i in range(len(TA_TRIALS)):
+            for style in ("neutral", "expressive"):
+                source = OUT_DIR / f"{i}-{style}.wav"
+                if not source.is_file():
+                    source = sources.get((i, style))
+                if not source:
+                    raise SystemExit("Missing source clip. No forms generated.")
+                if (i, style) in sources and source.read_bytes() != sources[i, style].read_bytes():
+                    raise SystemExit("Clip differs from the keyed copy.")
+                with wave.open(str(source), "rb") as audio:
+                    if not audio.getnframes():
+                        raise SystemExit("Empty study clip.")
+                sources[i, style] = source
+        _build_blinded_folders(sources)
+        print("Prepared two new offline listening arms. No provider calls.")
+        return 0
+    if sys.argv[1:]:
+        raise SystemExit("Use --forms-only to reuse existing audio.")
     # Ensure scripts/ is importable for listening_form.FORM
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / "scripts.json").write_text(json.dumps(TA_TRIALS, ensure_ascii=False, indent=2), encoding="utf-8")

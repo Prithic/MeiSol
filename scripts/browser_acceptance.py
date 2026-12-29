@@ -80,8 +80,8 @@ def main():
                             raise RuntimeError(msg["error"])
                         return msg.get("result", {})
 
-            def evaluate(expression):
-                result = call("Runtime.evaluate", {"expression": expression, "returnByValue": True, "awaitPromise": True})
+            def evaluate(expression, gesture=False):
+                result = call("Runtime.evaluate", {"expression": expression, "userGesture": gesture, "returnByValue": True, "awaitPromise": True})
                 if "exceptionDetails" in result:
                     raise RuntimeError(result["exceptionDetails"])
                 return result.get("result", {}).get("value")
@@ -132,7 +132,12 @@ def main():
                 shot = call("Page.captureScreenshot", {"format":"png","captureBeyondViewport":True})
                 (OUT / f"{name}.png").write_bytes(base64.b64decode(shot["data"]))
                 assert evaluate("document.querySelector('#follow').hidden")
-                evaluate("document.querySelector('#demo30Btn').click()")
+                assert evaluate("document.querySelector('#question').innerText.includes('Is the meaning right?')")
+                evaluate("document.querySelector('#sandbox').click()")
+                assert evaluate("document.activeElement.id==='business'")
+                evaluate("document.querySelector('#home').click();document.querySelector('#challenge').click();document.querySelector('#readTrial').click()")
+                assert evaluate("document.querySelector('#trialPrompt').textContent.includes('not fifty') && document.documentElement.scrollWidth<=innerWidth")
+                evaluate("document.querySelectorAll('[data-pick]')[1].click()")
                 assert evaluate("document.querySelector('#answer').textContent.includes('Simulated fault')")
                 evaluate("document.querySelector('#buttons button').click()")
                 wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('MeiSol Demo Retail')"))
@@ -159,7 +164,7 @@ def main():
                 wait_for(lambda: evaluate("document.querySelector('#headline').textContent.includes('purchase order')"))
                 evaluate("document.querySelector('#buttons button:last-of-type').previousElementSibling.click()")
                 wait_for(lambda: evaluate("document.querySelector('#answer').textContent.includes('Declined')"))
-                for phrase, expected in [("Dispatch 500 pieces for B17","blocked"),("Do not dispatch 5 pieces for B17","negative"),("B17 order-la 15 pieces dispatch pannunga","will remain")]:
+                for phrase, expected in [("B17 remaining?", "160 pieces remaining"),("Dispatch 15 pieces for B70","conflict"),("Dispatch 500 pieces for B17","blocked"),("Do not dispatch 5 pieces for B17","negative"),("B17 order-la 15 pieces dispatch pannunga","will remain")]:
                     evaluate(f"document.querySelector('#input').value='{phrase}';document.querySelector('form').requestSubmit()")
                     wait_for(lambda: evaluate(f"document.querySelector('#answer').textContent.includes('{expected}')"))
                 evaluate("document.querySelector('#buttons button').click()")
@@ -172,7 +177,29 @@ def main():
                 evaluate("sid='expired'; document.querySelector('#follow').click()")
                 wait_for(lambda: evaluate("document.querySelector('#status').textContent.includes('Nothing was replayed')"))
                 assert evaluate("document.querySelector('#follow').hidden && document.querySelector('#kpiReceipts').textContent==='0'")
+                evaluate("document.querySelector('#tech').click()")
+                wait_for(lambda: evaluate("!!document.querySelector('#lab').contentDocument?.querySelector('#ordersBody tr')"))
+                evaluate("document.querySelector('#home').click()")
+                assert evaluate("!document.querySelector('#desk').hidden")
                 print(name,"401 recovery, query, PO review, decline, limit, negative, approved dispatch, buyer preview passed")
+            # UI-only form smoke test. No study files, responses or network calls.
+            from listening_form import FORM
+            import io
+            import wave
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wav:
+                wav.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+                wav.writeframes(bytes(3200))
+            silence = "data:audio/wav;base64," + base64.b64encode(buf.getvalue()).decode()
+            page = FORM.replace("ITEMS", json.dumps([dict(clip=silence, label="", task="TEST_REFERENCE")]))
+            call("Page.navigate", {"url":"data:text/html;base64," + base64.b64encode(page.encode()).decode()})
+            wait_for(lambda: evaluate("!!document.querySelector('#consent')"))
+            evaluate("consent.click();start.click();audio.muted=true;audio.play()", gesture=True)
+            wait_for(lambda: evaluate("audio.ended"))
+            assert evaluate("!document.body.innerText.includes('TEST_REFERENCE') && choice.hidden")
+            evaluate("for(const i of form.querySelectorAll('input'))i.value=i.type==='number'?'3':'test';next.click()")
+            assert evaluate("task.textContent.includes('TEST_REFERENCE') && !choice.hidden && form.elements.identifier.readOnly")
+            print("Blind form hides task until fields lock")
             assert not issues, issues
             assert list(Path(profile).glob("meisol_business_receipts*.json"))
             ws.close()

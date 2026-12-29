@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MeiSol Business · Order desk</title>
+<title>MeiSol · Voice Integrity Lab</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f7f5ef;color:#1d352e;font:15px/1.52 "Segoe UI",system-ui,-apple-system,sans-serif;--green:#124e40;--green-dark:#0d382e;--line:#e0e3d9;--muted:#5b6d66;--amber:#b86b1e;--danger:#b4342c}
@@ -137,10 +137,41 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .receipt-box strong{display:block;font-size:18px;color:#124E40;overflow-wrap:anywhere}
 #answer{overflow-wrap:anywhere}
 @media(max-width:480px){.row.title{align-items:flex-start;flex-wrap:wrap;gap:12px}.title .actions{flex-wrap:wrap}.steps{gap:6px}.step{min-width:0}}
+
+.intro{margin:22px 0 30px;background:linear-gradient(115deg,#103e35,#124e40);border-radius:22px;padding:clamp(20px,4vw,50px);display:grid;grid-template-columns:1.55fr 1fr;align-items:center;gap:32px;color:#fffefa}
+.intro h1{font:normal clamp(36px,4vw,58px)/1.05 Georgia,serif;letter-spacing:-.04em;color:inherit;margin:18px 0}
+.intro em,.track,.intro a{color:#ffbd88}
+.track,.trial b{font-size:11px;letter-spacing:1.45px}
+.intro p{font-size:16px;line-height:1.5;max-width:49ch;margin:12px 0 18px}
+.launch{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.intro button{min-height:44px;white-space:normal}
+#sandbox{background:transparent;color:white;border-color:#a7c9be}
+.trial{background:#f7f5ef;color:#124e40;padding:24px;border-radius:16px;min-width:0}
+.trial p{font-size:14px;margin-bottom:8px}
+#trialPrompt{font:normal 26px/1.15 Georgia,serif}
+#signal{width:100%;height:60px;display:block;margin:18px 0}
+#business,#trial,#findings,#reply{scroll-margin-top:140px}
+#business{font:normal 32px Georgia,serif}
+#choices button{margin:4px 0;padding:8px 10px}
+@media(max-width:920px){.intro{grid-template-columns:1fr;gap:20px}.intro h1{font-size:clamp(27px,7.5vw,46px)}.trial{padding:16px}#signal{height:34px;margin:10px 0}.intro button{width:100%}.intro{margin-top:12px}.track{letter-spacing:.6px}}
 </style></head>
-<body><header><div class="bar"><div class="brand"><svg viewBox="0 0 28 28"><path d="M3 12v5m5-10v15m5-19v15m5-11v6m5-3v3M15 21l3 3 7-8"/></svg><div>MeiSol Business<small lang="ta">மெய்ச்சொல்</small></div></div><nav><button id="home" aria-pressed="true">Live Order Desk</button><button id="tech" aria-pressed="false">Under the Hood</button></nav><span class="mode" id="mode">Simulation</span></div></header>
+<body><header><div class="bar"><div class="brand"><svg viewBox="0 0 28 28"><path d="M3 12v5m5-10v15m5-19v15m5-11v6m5-3v3M15 21l3 3 7-8"/></svg><div>MeiSol<small lang="ta">மெய்ச்சொல்</small></div></div><nav><button id="home" aria-pressed="true">Voice Integrity Lab</button><button id="tech" aria-pressed="false">Under the Hood</button></nav><span class="mode" id="mode">Simulation</span></div></header>
 <main><section id="desk">
-<div class="row title"><div><h1>Order desk</h1><p class="muted">Tiruppur · Fictional orders. Check what was heard before approving a dispatch.</p></div><div class="actions" style="margin-top:0"><button class="peach-btn" id="demo30Btn" type="button">Try 15 vs 50 Demo</button><button class="primary" id="add"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Upload PO</button></div></div>
+<section class="intro" aria-labelledby="question">
+<div><b class="track">BETA TESTERS &nbsp; / &nbsp; VOICE INTEGRITY LAB</b>
+<h1 id="question">The voice sounds right.<br><em>Is the meaning right?</em></h1>
+<p>Can listeners recover the order ID, quantity and intent from AI speech before approving a dispatch?</p>
+<div class="launch"><button id="challenge" class="peach-btn">Try the voice integrity challenge</button><button id="sandbox">Open Business Sandbox</button></div>
+<a href="#findings">Explore the evidence ↓</a></div>
+<div class="trial" id="trial" tabindex="-1">
+<b>01 &nbsp; / &nbsp; Quantity check</b>
+<svg viewBox="0 0 300 56" aria-hidden="true" id="signal"></svg>
+<div id="trialPrompt" aria-live="polite">Was it fifteen or fifty?</div>
+<p id="trialNote">Simulated mix-up · Optional device voice or text. No preview audio. Human study pending.</p>
+<div id="choices" hidden><button id="playTrial">Play again</button> <button id="readTrial">Read text</button>
+<p>Which quantity should go out?</p><button data-pick="15">15 pieces</button> <button data-pick="50">50 pieces</button></div>
+</div></section>
+<div class="row title"><div><h2 id="business" tabindex="-1">Business Sandbox</h2><p class="muted">Tiruppur · Fictional orders. Check what was heard before approving a dispatch.</p></div><div class="actions" style="margin-top:0"><button class="peach-btn" id="demo30Btn" type="button">Try 15 vs 50 Demo</button><button class="primary" id="add"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Upload PO</button></div></div>
 <div class="steps" id="steps" aria-label="Guided verification flow">
   <div class="step active" id="st1"><b>1</b>Select order</div>
   <div class="step" id="st2"><b>2</b>Propose dispatch</div>
@@ -172,7 +203,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 </div>
 <div class="grid"><section class="card orders"><div class="row"><h2>Purchase orders</h2><span class="pill" id="pending"></span></div><table><thead><tr><th>Order &amp; buyer</th><th>Dispatched</th><th>Remaining</th><th>Next step</th></tr></thead><tbody id="list"></tbody></table></section>
 <section class="card pad"><div class="row" style="margin-bottom:8px"><h2>Dispatch history</h2><button class="link" id="exportBtn" hidden>Export JSON</button></div><div id="activity"></div></section></div>
-<section class="card evidence" aria-label="Beta Testers · Origin-Separated Evidence">
+<section id="findings" class="card evidence" aria-label="Beta Testers · Origin-Separated Evidence">
   <div class="row"><h2>What can change between speech and dispatch?</h2><span class="pill">Beta Testers</span></div>
   <div class="evidence-grid">
     <div class="ev-card"><span class="tag">Public Sarvam Models</span><b>Observed API Findings</b><p>Saaras + 105B corrupted code-mixed IDs (B17) in 4/10 languages. Pure-Odia negation flipped in 2/2 ablation trials. IndicVoices Tamil (CC-BY-4.0, n=10): 0.4081 corpus WER (general speech only).</p><a href="https://github.com/Prithic/MeiSol/blob/main/SARVAM_FEEDBACK.md" target="_blank" rel="noopener">View sanitized findings →</a></div>
@@ -195,7 +226,7 @@ function tab(hood){
  el('desk').hidden=hood;el('hood').hidden=!hood;el('home').setAttribute('aria-pressed',!hood);el('tech').setAttribute('aria-pressed',hood);
  if(hood&&!el('lab').src)el('lab').src='/lab'
 }
-el('home').onclick=()=>tab(false);el('tech').onclick=()=>tab(true);
+el('home').onclick=()=>{tab(false);window.scrollTo(0,0)};el('tech').onclick=()=>tab(true);
 async function api(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-MeiSol-Session':sid},body:JSON.stringify(data)});
  const d=await res.json();
@@ -309,13 +340,40 @@ el('input').oninput=clear;
 document.querySelector('form').onsubmit=e=>{e.preventDefault();run('command',{text:el('input').value})};
 for(const n of document.querySelectorAll('[data-say]'))n.onclick=()=>{el('input').value=n.dataset.say;run('command',{text:n.dataset.say})};
 el('add').onclick=()=>el('upload').showModal();el('cache').onclick=()=>{el('upload').close();run('po',{cached:true})};
+const trialText='Dispatch fifteen pieces for order B seventeen, not fifty.';
+for(let i=0;i<75;i++){
+ const bar=document.createElementNS('http://www.w3.org/2000/svg','path');
+ const h=2+22*Math.abs(Math.sin(i*.13)*Math.cos(i*1.72));
+ bar.setAttribute('d','M'+(2+4*i)+' '+(28-h)+'v'+(2*h));
+ bar.style.stroke=i<44?'#124e40':'#bb5c20';el('signal').append(bar);
+}
+function readTrial(){el('trialPrompt').textContent=trialText}
+function playTrial(){
+ const voice=window.speechSynthesis?.getVoices().find(v=>v.localService&&v.lang.startsWith('en'));
+ if(!voice){readTrial();el('trialNote').textContent='Text version · No local English voice available. No responses recorded.';return}
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(trialText);u.voice=voice;u.lang=voice.lang;
+ el('trialPrompt').textContent='Listen for the correction.';
+ el('trialNote').textContent='Device voice · Practice only. No responses recorded.';
+ u.onerror=()=>{if(!el('choices').hidden)readTrial()};speechSynthesis.speak(u);
+}
+el('challenge').onclick=()=>{el('choices').hidden=false;el('trial').focus();playTrial()};
+el('readTrial').onclick=readTrial;el('playTrial').onclick=playTrial;
+el('sandbox').onclick=()=>{window.speechSynthesis?.cancel();el('business').focus();el('business').scrollIntoView()};
+document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{
+ if(busy)return;
+ el('choices').hidden=true;window.speechSynthesis?.cancel();
+ el('trialPrompt').textContent=b.dataset.pick==='15'?'Correct. Send 15 pieces.':'50 was excluded. Send 15 pieces.';
+ el('trialNote').textContent='Practice only · No answer saved. Review the correction in the sandbox.';
+ el('demo30Btn').click();el('buttons').querySelector('button').focus();
+});
 el('demo30Btn').onclick=()=>{
  if(busy)return;
  clear();
  const rbox=el('reply');rbox.hidden=false;rbox.classList.remove('warn','blocked','approved','awaiting');rbox.classList.add('blocked');
  el('stateTag').textContent='Simulated discrepancy';
  el('headline').textContent='Why MeiSol checks before executing: 15 vs 50 pieces';
- const ans=el('answer');ans.textContent='Simulated fault — NOT live model output. The speaker asked for 15 pieces and explicitly excluded 50. MeiSol blocks the wrong proposal so B17 stays unchanged.';
+ const ans=el('answer');ans.textContent='Simulated fault — NOT live model output. The speaker asked for 15 pieces and explicitly excluded 50. This illustration changes nothing. Review the actual instruction against the current B17 balance below.';
  const grid=node(ans,'div','','compare-grid');
  const bad=node(grid,'div','','cmp bad');node(bad,'small','Simulated wrong proposal');node(bad,'strong','50 pieces');node(bad,'span','Dropped “not 50” · Would over-ship 35 extra pcs.');
  const good=node(grid,'div','','cmp good');node(good,'small','Original instruction');node(good,'strong','15 pieces · B17');node(good,'span','“Dispatch 15 pieces for B17, not 50.” Check the current balance before approval.');

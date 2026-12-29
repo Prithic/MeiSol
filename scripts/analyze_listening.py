@@ -124,8 +124,9 @@ def main() -> int:
     print(
         json.dumps(
             {
+                "listener_files_included": len(participants), "valid_trials": sum(x["valid"] for x in participants),
                 "participants":participants, "invalid_rows":invalid, "excluded_files":excluded,
-                "limitations":"One file per participant assumed. Decision by scenario is a proxy. Blindly grade free-text meaning separately. Time includes playback and replays.",
+                "limitations":"One file per participant assumed. Decision by scenario is a proxy. Blindly grade free-text meaning separately. Time includes playback, replays, reporting and task review. Temperature conditions do not establish expressiveness.",
                 "arms_loaded": len(args.keys),
                 "responses_loaded": len(args.responses),
                 "unmatched_clips": unmatched_clips,

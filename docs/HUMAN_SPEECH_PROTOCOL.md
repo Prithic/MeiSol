@@ -38,22 +38,14 @@ python scripts/record_manifest.py --only-pending --seconds 4
 - Clarification frequency and false blocks
 - Unsafe simulated execution count (must remain `0`)
 
-## 2. Experiment B — Blinded Neutral vs Expressive Receipt Evaluation
+## 2. Blinded Tamil and Tanglish study
 
-**Prerequisite:** Confirm private preview terms permit sharing generated audio with supervised study participants before distributing any participant folder. Publicly refer to the preview only as **"Sarvam's latest TTS model."**
+Obtain written playback permission and individual consent first. Keep study materials private. Do not prime listeners with the public challenge or the intended task.
 
-**Workflow:**
-1. Place the 8 matched same-voice recordings (`0-neutral.wav`, `0-expressive.wav` … `7-neutral.wav`, `7-expressive.wav`) under git-ignored `reports/private/preview_study/delivery/`.
-2. Run:
-   ```bash
-   python scripts/listening_form.py
-   ```
-3. Distribute only the randomized `participant/` folder containing opaque `.wav` filenames and `listen.html` (never the operator `key.json` or parent directory).
-4. Participants play each clip privately and record:
-   - Decision (`Approve` / `Reject` / `Unsure`)
-   - Order ID heard
-   - Quantities heard (including rejected alternatives)
-   - Action and negation in their own words
-   - Confidence (1–5) and Clarity (1–5)
-   - Elapsed decision time (starts at playback, ends at decision selection)
-5. Score downloaded anonymous `responses-*.json` strictly against `key.json` and source scripts. Record any failed TTS generation attempts separately.
+1. Use the latest two matching arm folders in ignored `reports/private/preview_study/delivery_ta/`. To rebuild offline, run `python scripts/generate_experiment_b_ta.py --forms-only`. Omitting the flag runs metered generation. The offline mode checks existing clips against keyed copies. Retain older arms separately.
+2. Alternate listeners between arms. Open only the new arm’s `participant/listen.html` on the operator’s device. The key stays one directory above. This is supervised visual blinding. Task prompts exist in the local page source.
+3. Listen through the full clip. Enter the ID, all quantities in order, action and negation, confidence and clarity. Enter “unsure” for missing text. Lock answers before viewing the intended task. Approve only if the spoken receipt matches that task. Reject mismatches or choose Unsure. Save the anonymous file privately.
+4. Eight trials per listener cover 15 versus 50, B17 versus B70, hold versus dispatch, warnings and code-mixed corrections. The two legacy style labels denote temperature settings only. They do not establish expressive delivery.
+5. Run `python scripts/analyze_listening.py --keys ARM0/key.json ARM1/key.json --responses RESPONSE1.json RESPONSE2.json` with actual private paths. Verify one file per listener. Report raw listener counts, valid trials, missing and excluded data, correct counts and denominators. Time includes transcription, replays and task review. Independently grade meaning before unblinding. Digit matching is a proxy.
+
+No confirmed responses. No human accuracy, preference or efficiency estimate.

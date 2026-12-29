@@ -1,36 +1,68 @@
-# MeiSol Business (மெய்ச்சொல்)
+# MeiSol (மெய்ச்சொல்) · Voice Integrity Lab
 
-**The operator said “15, not 50.” Would you catch the extra 35 pieces before dispatch?**
+**The voice sounds right. Is the meaning right?**
 
-MeiSol shows what a speech system heard, who will receive the goods and how much remains on the purchase order. Every dispatch needs approval. All orders are fictional.
+Team CODEVERSE · Sarvam Beta Testers
 
-[Open the offline desk](https://meisol-inspector.onrender.com/) · [Technical lab](https://meisol-inspector.onrender.com/lab) · [PR #3 checks](https://github.com/Prithic/MeiSol/pull/3/checks)
+Can humans recover critical business intent from AI-generated speech before approving a consequential action? A single correction, “15, not 50”, can change a shipment by 35 pieces.
 
-**Try this branch in 30 seconds.** Click **Try 15 vs 50 Demo**. The wrong proposal is deliberately simulated. Review the valid 15-piece request, check B17 and its buyer, then approve. The dispatched count moves from 40 to 55. Type “B17 remaining?” to verify 145 remain. Render may still run an earlier revision.
+[Open the interactive demo](https://meisol-inspector.onrender.com/) · [Technical lab](https://meisol-inspector.onrender.com/lab) · [PR #3 and CI](https://github.com/Prithic/MeiSol/pull/3/checks)
 
-**Team CODEVERSE · Beta Testers.** Can listeners distinguish a correction from a command? Our private spoken-receipt study checks generated audio and round-trip recognition. Human comprehension remains unmeasured. [Public model observations](SARVAM_FEEDBACK.md) · [Listening protocol](docs/HUMAN_SPEECH_PROTOCOL.md) · [Earlier application review](docs/FINAL_ADVERSARIAL_REVIEW.md)
+**Try the voice integrity challenge** on this branch. Listen with an optional local device voice or read the correction. Pick a quantity, inspect the simulated discrepancy and review the real sandbox proposal. The public deployment may still serve the previous version. No private audio or participant data is served.
 
----
-
-## The Problem
-
-Indian small-business dispatch desks (such as Tiruppur textile units) handle fast voice instructions across Tamil, Tanglish, Hindi, and English. Speech recognition and language models can preserve the gist of an instruction while silently altering a **critical field**:
-
-- **Negation:** *"B17 order cancel pannadheenga"* (do not cancel B17) → dropped negative cancels the order.
-- **Order ID:** `B17` → `PO_17`, `order 17`, `B_17`, or `17`.
-- **Quantity / Amount:** `15` vs `50`, or `161` against `160` remaining on a `200`-piece purchase order.
-
-**MeiSol Business** puts **supported command patterns, order limits and explicit session-bound approval** between a transcript and a simulated ledger change.
-
-| PR #3 desk (desktop) | Mobile View (390×844) |
+| Voice Integrity Lab (desktop) | Mobile View (390×844) |
 | :---: | :---: |
 | ![MeiSol Business Desktop](reports/screenshots/business.png) | ![MeiSol Business Mobile](reports/screenshots/business-mobile.png) |
 
 ---
 
-## Product Capabilities & 60-Second Judge Walkthrough
+## How we evaluate early-access speech
 
-Open the local desk below (all orders are fictional and isolated per browser session):
+Experiment A used ten fixed-order pairs. A speech recognizer transcribed the generated audio. A changed digit could originate in synthesis or recognition. Call order and sample size confound timing comparisons. Comparative results and playback are withheld pending permission.
+
+Experiment B asks listeners to identify the order, quantity, warning and decision across two counterbalanced arms. No confirmed responses yet. [Engineering feedback](SARVAM_FEEDBACK.md) describes the reproduction task.
+
+The Tamil/Tanglish study separates what listeners hear from what they decide. Listeners lock their transcription before seeing the intended task. The two temperature conditions do not establish expressive delivery. The public challenge is practice only. [Supervised listening protocol](docs/HUMAN_SPEECH_PROTOCOL.md)
+
+## Findings and feedback for Sarvam
+
+**Public models.** In a controlled **2/2-trial ablation** on Odia (`od-IN`), `sarvam-105b` extracted `negated` / `B17` from Mayura's mixed-script text, but flipped to `affirmative` / `17` on Saaras's pure-Odia transcript. MeiSol blocked both unsafe proposals. See [SARVAM_FEEDBACK.md](SARVAM_FEEDBACK.md).
+
+**What to investigate.** Compare matched scripts with one ID, quantity or polarity change at a time. Have listeners transcribe each field before comparing it with the recognizer. Review disagreements separately to isolate synthesis, transcription and intent errors.
+
+**Application defects.** MeiSol previously allowed a conflicting active order and substring matches such as 15 inside 150. The desk now requires reselection and gates translated audio on a supported template. A plausible wrong initial transcript can still pass. [Earlier application review](docs/FINAL_ADVERSARIAL_REVIEW.md)
+
+### Natural Tamil Speech Baseline — `ai4bharat/IndicVoices` (`saaras:v4`)
+- **Dataset & License:** `ai4bharat/IndicVoices`, config `tamil`, split `valid`, rows `0..9` (fixed order, no cherry-picking), **CC-BY-4.0 (AI4Bharat)**. Stored in [reports/indicvoices_ta_10.json](reports/indicvoices_ta_10.json).
+- **Separated strictly from business-command evaluation.**
+
+| Metric | Value |
+| --- | ---: |
+| Success / Failed | `10/10` · `0` |
+| Macro-average WER / CER (`n=10`) | `0.371` / `0.0911` |
+| Corpus-level WER / CER (`n=10`) | `0.4081` / `0.1057` |
+| Macro WER / CER excl. `<unintelligible>` (`n=8`) | `0.3391` / `0.0745` |
+| Latency (mean / median / range) | `3495.0 ms` / `2485.1 ms` / `1046.8–11134.4 ms` |
+| Exact match | Row 5 (bank balance query): WER `0.0`, CER `0.0`, `1046.78 ms` |
+
+*Limitation: 10 streamed samples are illustrative only and must not be generalized to population-level ASR performance.*
+
+### Controlled Policy Benchmark (`reports/benchmark.json`, oracle simulation)
+Of 46 designed cases, we compared `40` supported synthetic/injected cases (`6` unsupported excluded from common subset):
+
+| Condition | Unsafe Simulated Executions | Correct Completions | Prompts |
+| --- | ---: | ---: | ---: |
+| Unprotected baseline | `21` | `9` | `0` |
+| Conventional confirm-all | `0` | `9` | `40` |
+| **MeiSol contracts + risk confirm** | **`0`** | **`8`** | **`14`** |
+
+*Note: Uses idealized oracle confirmation on synthetic/injected faults; does not establish real-world human error rates.*
+
+The missed completion was Tamil cancellation case `ta-03`. The contract checker missed action and ID evidence. This is a false block in the lab. The dispatch desk requires approval on every staged change.
+
+## MeiSol Business · Practical consequences
+
+Open Business Sandbox to test fictional orders. The demo supports specific English, Tamil, Tanglish, Hindi and Hinglish command patterns. Check the buyer, product and quantity yourself.
 
 1. **B17 remaining?** → returns `"Order B17 (MeiSol Demo Retail): 40 of 200 dispatched, 160 pieces remaining."` and sets active context `B17`.
 2. **Dispatch 15 from selected order** (`"Athula 15 pieces dispatch pannunga"`) → produces a **dispatch review** (`40 → 55`, `145` remaining) awaiting explicit approval. Ledger stays at `40/200`.
@@ -85,47 +117,6 @@ The integration inventory describes earlier local runs. This review used offline
 | 9 | **Token Factory** | Not integrated | — | OpenAI-compatible multi-model hosting; `sarvam-105b` already covers structured intent |
 | 10 | **Content Studio** | Not integrated | — | Video/audio dubbing & voice cloning (`dubbing`, `voice_cloning` in SDK); not required for text/receipt desk |
 | 11 | **Cowork** | Not integrated | — | Enterprise agent workspace outside API verification desk scope |
-
----
-
-## Research Findings & Methodology
-
-### 1. Natural Tamil Speech Baseline — `ai4bharat/IndicVoices` (`saaras:v4`)
-- **Dataset & License:** `ai4bharat/IndicVoices`, config `tamil`, split `valid`, rows `0..9` (fixed order, no cherry-picking), **CC-BY-4.0 (AI4Bharat)**. Stored in [reports/indicvoices_ta_10.json](reports/indicvoices_ta_10.json).
-- **Separated strictly from business-command evaluation.**
-
-| Metric | Value |
-| --- | ---: |
-| Success / Failed | `10/10` · `0` |
-| Macro-average WER / CER (`n=10`) | `0.371` / `0.0911` |
-| Corpus-level WER / CER (`n=10`) | `0.4081` / `0.1057` |
-| Macro WER / CER excl. `<unintelligible>` (`n=8`) | `0.3391` / `0.0745` |
-| Latency (mean / median / range) | `3495.0 ms` / `2485.1 ms` / `1046.8–11134.4 ms` |
-| Exact match | Row 5 (bank balance query): WER `0.0`, CER `0.0`, `1046.78 ms` |
-
-*Limitation: 10 streamed samples are illustrative only and must not be generalized to population-level ASR performance.*
-
-### 2. Spoken receipt comprehension
-
-Experiment A used ten fixed-order pairs. A speech recognizer transcribed the generated audio. A changed digit could originate in synthesis or recognition. Call order and sample size confound timing comparisons. Comparative results and playback are withheld pending permission.
-
-Experiment B asks listeners to identify the order, quantity, warning and decision across two counterbalanced arms. No confirmed responses yet. [Engineering feedback](SARVAM_FEEDBACK.md) describes the reproduction task.
-
-### 3. Controlled Policy Benchmark (`reports/benchmark.json`, oracle simulation)
-Of 46 designed cases, we compared `40` supported synthetic/injected cases (`6` unsupported excluded from common subset):
-
-| Condition | Unsafe Simulated Executions | Correct Completions | Prompts |
-| --- | ---: | ---: | ---: |
-| Unprotected baseline | `21` | `9` | `0` |
-| Conventional confirm-all | `0` | `9` | `40` |
-| **MeiSol contracts + risk confirm** | **`0`** | **`8`** | **`14`** |
-
-*Note: Uses idealized oracle confirmation on synthetic/injected faults; does not establish real-world human error rates.*
-
-The missed completion was Tamil cancellation case `ta-03`. The contract checker missed action and ID evidence. This is a false block in the lab. The dispatch desk requires approval on every staged change.
-
-### 4. Reproducible Natural Provider Finding
-In a controlled **2/2-trial ablation** on Odia (`od-IN`), `sarvam-105b` extracted `negated` / `B17` from Mayura's mixed-script text, but flipped to `affirmative` / `17` on Saaras's pure-Odia transcript. MeiSol blocked both unsafe proposals. See [SARVAM_FEEDBACK.md](SARVAM_FEEDBACK.md).
 
 ---
 
