@@ -2,19 +2,79 @@
 
 **The voice sounds right. Is the meaning right?**
 
-Team CODEVERSE · Sarvam Beta Testers
+[![MeiSol CI](https://github.com/Prithic/MeiSol/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Prithic/MeiSol/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 
-Can humans recover critical business intent from AI-generated speech before approving a consequential action? A single correction, “15, not 50”, can change a shipment by 35 pieces.
+**Team CODEVERSE · Sarvam Year-End Hackathon 2026 · Beta Testers**
 
-[Open the interactive demo](https://meisol-inspector.onrender.com/) · **[Watch Demo (1:52)](https://youtu.be/8xui2sPO1WQ)** · [Technical lab](https://meisol-inspector.onrender.com/lab) · [PR #3 and CI](https://github.com/Prithic/MeiSol/pull/3/checks)
+MeiSol is a multilingual speech-to-action verification and voice integrity research prototype for Indian languages. It helps reviewers inspect the proposed meaning of a business command before approving a simulated dispatch. A single correction — “15, not 50” — can change a shipment by 35 pieces.
 
-**Try the voice integrity challenge** on the verified Voice Integrity Lab release (`185` automated tests passing; Render serves `DEMO_MODE=true` with no live credentials). Listen with an optional local device voice or read the correction. Pick a quantity, inspect the simulated discrepancy and review the real sandbox proposal. No private audio or participant data is served.
+[**Try the interactive demo**](https://meisol-inspector.onrender.com/) · [**Watch demo (1:52)**](https://youtu.be/8xui2sPO1WQ) · [Technical lab](https://meisol-inspector.onrender.com/lab) · [Submitted hackathon snapshot](https://github.com/Prithic/MeiSol/tree/d9c9e30333f9fd507bb58367d4f0015631ca299e)
 
-| Voice Integrity Lab (desktop) | Mobile View (390×844) |
+> **Start here:** Try the voice integrity challenge, select the intended quantity, then review a sandbox dispatch. The hosted demo uses fictional orders, an optional local device voice, and no live provider credentials. No real shipment or message is sent.
+
+| Voice Integrity Lab (desktop) | Mobile view (390×844) |
 | :---: | :---: |
 | ![MeiSol Business Desktop](reports/screenshots/business.png) | ![MeiSol Business Mobile](reports/screenshots/business-mobile.png) |
 
----
+## Results at a glance
+
+| Evidence | Result |
+| --- | --- |
+| Automated engineering tests | 185 passed on the [submitted snapshot](https://github.com/Prithic/MeiSol/actions/runs/52578492644) |
+| Public Sarvam integrations | 7 previously exercised in live local tests |
+| Controlled policy benchmark | 0 vs. 21 unsafe simulated executions (40 supported synthetic/injected cases) |
+| Review burden | 14 vs. 40 prompts compared with confirm-all (65% fewer), with 8 vs. 9 correct completions |
+| Natural Tamil ASR baseline | 10 IndicVoices samples (descriptive only) |
+| Human listening study | Protocol prepared; confirmed responses pending |
+
+These results are prototype evidence, not proof of real-world safety or human comprehension. The policy benchmark uses idealized oracle confirmations; MeiSol missed one expected completion. Private early-access comparisons and playback are withheld pending permission.
+
+[Quick start](#run-locally) · [Research](#how-we-evaluate-early-access-speech) · [Architecture](#architecture-live-mode-vs-offline-demo-mode) · [Limitations](#known-limitations--roadmap) · [Contribute](#contributing-and-license)
+
+## Run locally
+
+Requires Python 3.11 or later. From a fresh checkout:
+
+```bash
+git clone https://github.com/Prithic/MeiSol.git
+cd MeiSol
+python -m venv .venv
+# Linux / macOS:
+source .venv/bin/activate
+# Windows PowerShell (instead): .\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+python -m pytest -q
+```
+
+Run the demo without an API key. In Bash:
+
+```bash
+DEMO_MODE=true HOST=127.0.0.1 python scripts/serve_inspector.py
+```
+
+Or in Windows PowerShell:
+
+```powershell
+$env:DEMO_MODE = "true"
+$env:HOST = "127.0.0.1"
+python scripts/serve_inspector.py
+```
+
+Open **http://127.0.0.1:8765/**. The server also exposes `/health` and `/lab`.
+
+Optional offline evaluation and browser checks:
+
+```bash
+python scripts/eval_business_18.py
+python -m pip install -e ".[dev,browser]"
+python scripts/browser_acceptance.py
+```
+
+Set `CHROME_PATH` to an installed Chromium browser for browser QA. CI runs pytest on Linux with Python 3.11. Browser acceptance and provider validation are separate. The default business evaluation runs six reference texts and counts missing recordings. Install `.[dataset]` for optional dataset access. Recomputing stored Tamil metrics needs only the tests.
+
+**Authorized local live mode:** Speech evaluation requires consent, explicit `--live`, credentials and approved spend. Keep keys in ignored local configuration; do not set `DEMO_MODE=false` on a public deployment with live credentials. Live mode is intended for supervised local use. By default budgets reset on restart. Set `MEISOL_BUDGET_FILE` to a writable private persistent file for restart recovery in one server process. Concurrent processes sharing it are unsupported. See the [review](docs/FINAL_ADVERSARIAL_REVIEW.md) for session limits, file checks and residual risks.
 
 ## How we evaluate early-access speech
 
@@ -33,7 +93,7 @@ The Tamil/Tanglish study separates what listeners hear from what they decide. Li
 **Application defects.** MeiSol previously allowed a conflicting active order and substring matches such as 15 inside 150. The desk now requires reselection and gates translated audio on a supported template. A plausible wrong initial transcript can still pass. [Earlier application review](docs/FINAL_ADVERSARIAL_REVIEW.md)
 
 ### Natural Tamil Speech Baseline — `ai4bharat/IndicVoices` (`saaras:v4`)
-- **Dataset & License:** `ai4bharat/IndicVoices`, config `tamil`, split `valid`, rows `0..9` (fixed order, no cherry-picking), **CC-BY-4.0 (AI4Bharat)**. Stored in [reports/indicvoices_ta_10.json](reports/indicvoices_ta_10.json).
+- **Dataset & License:** [AI4Bharat IndicVoices](https://huggingface.co/datasets/ai4bharat/IndicVoices), config `tamil`, split `valid`, rows `0..9` (fixed order, no cherry-picking), **CC-BY-4.0 (AI4Bharat)**. Stored in [reports/indicvoices_ta_10.json](reports/indicvoices_ta_10.json).
 - **Separated strictly from business-command evaluation.**
 
 | Metric | Value |
@@ -93,7 +153,7 @@ flowchart LR
 
 The desk checks supported syntax and order limits. A plausible wrong transcript can pass. Confirm the ID, quantity and intended action yourself.
 
-- **Public Demo Mode (`DEMO_MODE=true`):** Runs entirely offline on Render with zero live API credentials, bounded sample fixtures, and browser speech synthesis fallback.
+- **Public Demo Mode (`DEMO_MODE=true`):** Runs on Render without live provider calls or live API credentials, bounded sample fixtures, and browser speech synthesis fallback.
 - **Local Live Mode (`DEMO_MODE=false`):** Routes real microphone audio to **Saaras (`saaras:v4`)**, PDFs to **Document AI**, translations to **Mayura (`mayura:v1`)**, and spoken receipts to **Bulbul (`bulbul:v3`)**. Global call budgets, `< 256`-byte empty-audio guards, and server-side keys remain enforced.
 
 ---
@@ -102,7 +162,7 @@ Translated speech requires an exact Tamil template match for a simple dispatch q
 
 ## Sarvam Integration Matrix (`sarvamai 0.1.54a1`)
 
-The integration inventory describes earlier local runs. This review used offline tests. The revised PO extraction schema still needs a live retest.
+The integration inventory describes earlier local runs. The submitted release was validated with offline tests. The revised PO extraction schema still needs a live retest.
 
 | # | Official Product | Status | Implementation Location | Evidence / Value |
 | --- | --- | --- | --- | --- |
@@ -120,26 +180,27 @@ The integration inventory describes earlier local runs. This review used offline
 
 ---
 
-## Run locally
-
-```bash
-python -m pip install -e ".[dev,browser]"
-python -m pytest -q
-python scripts/eval_business_18.py
-python scripts/browser_acceptance.py
-python scripts/serve_inspector.py
-```
-
-Open http://127.0.0.1:8765 with `DEMO_MODE=true`. Set `CHROME_PATH` to an installed Chromium browser for QA. CI runs pytest on Linux with Python 3.11. Browser acceptance and provider validation are separate. The default business evaluation runs six reference texts and counts missing recordings. Speech evaluation requires consent, explicit `--live`, credentials and approved spend. Install `.[dataset]` for optional dataset access. Recomputing stored Tamil metrics needs only the tests.
-
-Keep keys in ignored local configuration. Live mode is intended for supervised local use. By default budgets reset on restart. Set MEISOL_BUDGET_FILE to a writable private persistent file for restart recovery in one server process. Concurrent processes sharing it are unsupported. See the [review](docs/FINAL_ADVERSARIAL_REVIEW.md) for session limits, file checks and residual risks.
-
 ## Known Limitations & Roadmap
 
+- The command parser supports bounded patterns, not unrestricted language understanding. A plausible incorrect transcript can pass: human review remains necessary.
+- Translation playback is limited to supported templates. The revised PO schema still requires a live retest.
+- Synthetic/injected benchmark outcomes and oracle approvals are not observed human error rates. The ten-sample ASR baseline is not representative of general Tamil performance.
 - Human-recorded 18-utterance business benchmark (`data/business_bench_18.json`) and Experiment B blinded listening responses are pending real participant collection.
 - Public Render instance intentionally stays in `DEMO_MODE=true` to prevent unapproved metered API exposure.
 
+## Contributing and license
+
+- [Contribution guidelines](CONTRIBUTING.md)
+- [Security reporting](SECURITY.md)
+- [Community conduct](CODE_OF_CONDUCT.md)
+- [MIT License](LICENSE) — original MeiSol software and documentation.
+- [Third-party notices](THIRD_PARTY_NOTICES.md) — dataset attribution and separate provider terms.
+- [Software citation](CITATION.cff) — cite MeiSol if you use it in research.
+
+The submitted hackathon snapshot is preserved by commit. Subsequent work should be proposed through focused pull requests with reproducible evidence.
+
 ## Supporting Documents
+- [Technical case study](docs/CASE_STUDY.md) — Post-hackathon retrospective, evidence, trade-offs and research roadmap
 - [AUDIT.md](AUDIT.md) — Independent engineering & security audit
 - [STRATEGY.md](STRATEGY.md) — Product positioning & competitive analysis
 - [DEMO.md](DEMO.md) — offline judge walkthrough
