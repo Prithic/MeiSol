@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use MeiSol in your research, please cite this software and the underlying datasets separately."
+title: "MeiSol: Voice Integrity Lab"
+type: software
+authors:
+  - given-names: Prithic
+    family-names: P
+repository-code: "https://github.com/Prithic/MeiSol"
+url: "https://meisol-inspector.onrender.com/"
+version: "0.1.0"
+license: MIT
+abstract: "An experimental multilingual voice integrity evaluation and speech-to-action verification prototype for Indian languages, with a simulated business dispatch workflow and explicit human approval."
+keywords:
+  - speech-to-action
+  - semantic-verification
+  - Indic languages
+  - speech evaluation
+  - human-in-the-loop
