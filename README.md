@@ -200,6 +200,7 @@ The integration inventory describes earlier local runs. The submitted release wa
 The submitted hackathon snapshot is preserved by commit. Subsequent work should be proposed through focused pull requests with reproducible evidence.
 
 ## Supporting Documents
+- [Technical case study](docs/CASE_STUDY.md) — Post-hackathon retrospective, evidence, trade-offs and research roadmap
 - [AUDIT.md](AUDIT.md) — Independent engineering & security audit
 - [STRATEGY.md](STRATEGY.md) — Product positioning & competitive analysis
 - [DEMO.md](DEMO.md) — offline judge walkthrough
