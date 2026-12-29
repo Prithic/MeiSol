@@ -6,9 +6,9 @@ Team CODEVERSE · Sarvam Beta Testers
 
 Can humans recover critical business intent from AI-generated speech before approving a consequential action? A single correction, “15, not 50”, can change a shipment by 35 pieces.
 
-[Open the interactive demo](https://meisol-inspector.onrender.com/) · [Technical lab](https://meisol-inspector.onrender.com/lab) · [PR #3 and CI](https://github.com/Prithic/MeiSol/pull/3/checks)
+[Open the interactive demo](https://meisol-inspector.onrender.com/) · **[Watch Demo (1:52)](https://youtu.be/8xui2sPO1WQ)** · [Technical lab](https://meisol-inspector.onrender.com/lab) · [PR #3 and CI](https://github.com/Prithic/MeiSol/pull/3/checks)
 
-**Try the voice integrity challenge** on this branch. Listen with an optional local device voice or read the correction. Pick a quantity, inspect the simulated discrepancy and review the real sandbox proposal. The public deployment may still serve the previous version. No private audio or participant data is served.
+**Try the voice integrity challenge** on the verified Voice Integrity Lab release (`185` automated tests passing; Render serves `DEMO_MODE=true` with no live credentials). Listen with an optional local device voice or read the correction. Pick a quantity, inspect the simulated discrepancy and review the real sandbox proposal. No private audio or participant data is served.
 
 | Voice Integrity Lab (desktop) | Mobile View (390×844) |
 | :---: | :---: |
