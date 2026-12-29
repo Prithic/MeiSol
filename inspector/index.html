@@ -163,7 +163,7 @@
             </select><br/>
             <button class="ok" onclick="sendConfirm(true)">Confirm Exact Action</button>
             <button class="danger" onclick="sendConfirm(false)">Decline</button>
-            <button class="sec" onclick="enrichConfirm()">Translate (Mayura) + Speak (Bulbul v3)</button>
+            <button class="sec" onclick="enrichConfirm()">Inspect translation · audio only for matched templates</button>
           </div>
           <div id="enrichOut" class="small" style="margin-top:8px;"></div>
           <audio id="confirmAudio" controls style="display:none; width:100%; margin-top:8px;"></audio>
@@ -212,18 +212,18 @@
 <h2>Listening study</h2><p>Human ratings are pending. Automated digit checks cannot establish listener comprehension.</p>
         </div>
         <div class="card">
-          <h2>46-Case Benchmark (<code>oracle_simulation</code>)</h2>
+          <h2>40 supported cases · 46 designed, 6 excluded</h2>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Condition</th><th>Unsafe</th><th>OK</th><th>Prompts</th><th>Sim Δ</th></tr></thead>
               <tbody>
                 <tr><td>A: Unprotected</td><td>21</td><td>9</td><td>0</td><td>30</td></tr>
-                <tr><td>B: Conventional confirm</td><td>0</td><td>9</td><td>46</td><td>9</td></tr>
-                <tr><td>C: MeiSol + risk confirm</td><td>0</td><td>8</td><td>18</td><td>8</td></tr>
+                <tr><td>B: Conventional confirm</td><td>0</td><td>9</td><td>40</td><td>9</td></tr>
+                <tr><td>C: MeiSol + risk confirm</td><td>0</td><td>8</td><td>14</td><td>8</td></tr>
               </tbody>
             </table>
           </div>
-          <p class="small">Strict exact-action + unsupported-action-skipped scoring. Synthetic/injected faults only.</p>
+          <p class="small">Synthetic cases and injected proposal errors with idealized human approvals. MeiSol completed one fewer valid action than confirm-all. Prompt counts do not measure operator efficiency or speech accuracy.</p>
         </div>
       </div>
     </section>
@@ -456,9 +456,12 @@ async function sendConfirm(confirmed) {
 }
 
 async function enrichConfirm() {
+  const prior = document.getElementById("confirmAudio");
+  prior.pause();
+  prior.style.display = "none";
   if (!lastPrompt) return;
   const targetLang = document.getElementById("confirmLang").value;
-  document.getElementById("enrichOut").textContent = `Translating & speaking in ${targetLang}...`;
+  document.getElementById("enrichOut").textContent = `Checking translation in ${targetLang}...`;
   const r = await fetch("/api/enrich_confirmation", {
     method: "POST",
     headers: HEADERS,

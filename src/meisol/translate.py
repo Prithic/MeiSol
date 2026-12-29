@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 
 from sarvamai import SarvamAI
@@ -40,14 +41,26 @@ class TranslationCheckResult:
 
 def _critical_tokens(text: str) -> list[str]:
     """Extract alphanumeric IDs and numbers that must survive translation."""
-    ids = re.findall(r"\b[A-Za-z]{1,4}\d{1,8}\b", text)
-    nums = re.findall(r"\b\d+(?:,\d+)*(?:\.\d+)?\b", text)
-    seen: list[str] = []
-    for tok in ids + nums:
-        norm = tok.upper().replace(",", "")
-        if norm not in seen:
-            seen.append(norm)
-    return seen
+    normalized = unicodedata.normalize("NFKC", text).upper()
+    normalized = re.sub(
+        r"(?<![\w,.])\d{1,3}(?:,\d{3})+(?!\d|,\d)",
+        lambda m: m.group().replace(",", ""), normalized,
+    )
+    return re.findall(r"[A-Z]+\d+[A-Z]*|[+\-−]?\d+(?:[.,]\d+)*", normalized)
+
+
+def checked_readback(source: str, result: TranslationCheckResult, language: str) -> str | None:
+    """Allow only a complete, known dispatch question. Free translations stay text-only."""
+    if not result.ok or result.source_text != source or result.target_language_code != language:
+        return None
+    match = re.fullmatch(
+        r"Dispatch ([1-9]\d*) pieces for order ([A-Z]{1,4}\d+)\? (\d+) pieces will remain\.", source
+    )
+    if not match or language != "ta-IN":
+        return None
+    qty, code, left = match.groups()
+    expected = f"{qty} துண்டுகளை {code} ஆர்டருக்கு அனுப்பவா? {left} துண்டுகள் மீதம் இருக்கும்."
+    return expected if result.translated_text.strip() == expected else None
 
 
 def translate_confirmation(
@@ -79,18 +92,19 @@ def translate_confirmation(
     latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
 
     translated = getattr(response, "translated_text", "") or ""
-    normalized_target = translated.upper().replace(",", "")
-
-    preserved: list[str] = []
-    missing: list[str] = []
-    for tok in _critical_tokens(text):
-        if tok in normalized_target:
-            preserved.append(tok)
+    expected = _critical_tokens(text)
+    actual = _critical_tokens(translated)
+    remaining = actual.copy()
+    preserved, missing = [], []
+    for token in expected:
+        if token in remaining:
+            remaining.remove(token)
+            preserved.append(token)
         else:
-            missing.append(tok)
+            missing.append(token)
 
     return TranslationCheckResult(
-        ok=True,
+        ok=bool(translated.strip()) and actual == expected,
         model=model,
         source_language_code=source_language_code,
         target_language_code=target_language_code,

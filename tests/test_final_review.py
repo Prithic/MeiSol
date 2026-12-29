@@ -162,3 +162,121 @@ def test_expired_dispatch_does_not_execute():
     with pytest.raises(DeskError, match="expired"):
         d.operate("decision", dict(token=review["token"], approve=True), "operator", 120)
     assert d.orders == before and not d.history and d.version == 0 and d.pending is None
+
+
+@pytest.mark.parametrize("target", [
+    "", "Dispatch 150 for B17", "Dispatch 15 for B170", "Dispatch 15 for B70",
+    "Dispatch 15", "Dispatch for B17", "Dispatch 15 for B17 and B70",
+    "Dispatch 15 for B17, 15", "Dispatch -15 for B17",
+])
+def test_translation_field_changes(monkeypatch, target):
+    from types import SimpleNamespace as NS
+    from meisol import translate
+    monkeypatch.setattr(translate, "SarvamAI", lambda **kw: NS(
+        text=NS(translate=lambda **kw: NS(translated_text=target))))
+    tr = translate.translate_confirmation("Dispatch 15 for B17", NS(api_key="mock", timeout_seconds=1))
+    assert not tr.ok and not tr.semantic_verified
+
+
+def test_template_gate(monkeypatch):
+    from types import SimpleNamespace as NS
+    from meisol import translate
+    source = "Dispatch 15 pieces for order B17? 145 pieces will remain."
+    cfg = NS(api_key="mock", timeout_seconds=1)
+    target = "15 துண்டுகளை B17 ஆர்டருக்கு அனுப்பவா? 145 துண்டுகள் மீதம் இருக்கும்."
+    monkeypatch.setattr(translate, "SarvamAI", lambda **kw: NS(
+        text=NS(translate=lambda **kw: NS(translated_text=target))))
+    tr = translate.translate_confirmation(source, cfg)
+    assert translate.checked_readback(source, tr, "ta-IN") == target
+    for original, target in [(source, source.replace("Dispatch", "Cancel")),
+                             (source, "Do not " + source), ("Do not " + source, source)]:
+        tr = translate.translate_confirmation(original, cfg)
+        assert tr.ok and not tr.semantic_verified
+        assert translate.checked_readback(original, tr, "ta-IN") is None
+
+
+@pytest.mark.parametrize("phrase", [
+    "B17க்கு 5 பீஸ் அனுப்புங்க வேண்டாம்", "B17 ku 3 pcs anuppu illa",
+    "B17 के लिए 2 पीस भेजो मत", "B17 ke liye 5 pcs bhejo nahi",
+    "Please dispatch 15 pieces for B17 if paid", "Send 15 pieces for B17？",
+    "Send 15 pieces for B17 or cancel", "Send 15 pieces for B17 and B70",
+    "Send fifteen pieces for B17", "Dispatch 5 cartons for B17",
+    "Send 15 pieces for B17\u200b", "Send −5 pieces for B17",
+    "Send 0 pieces for B17", "Not 15, send 15.", "B17 ku 3 pcs anuppu?",
+    "Send 3 pieces for B17, not 12 tomorrow",
+])
+def test_final_grammar_challenges(phrase):
+    d = Desk(active_order="B17")
+    prior = command(d, "Not 50, send 15.")["review"]
+    before = deepcopy(d.orders)
+    assert command(d, phrase)["review"] is None
+    with pytest.raises(DeskError):
+        d.operate("decision", dict(token=prior["token"], approve=True), "operator", 120)
+    assert d.orders == before and not d.history
+
+
+def test_budget_concurrency_and_write_failure(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(server, "BUDGET_FILE", tmp_path / "budget.json")
+    monkeypatch.setattr(server, "MAX_GLOBAL_LIVE_CALLS", 5)
+    monkeypatch.setattr(server, "_GLOBAL_LIVE_CALLS", 0)
+    with monkeypatch.context() as patch:
+        def denied(*args):
+            raise PermissionError
+        patch.setattr(server, "_write_budget_count", denied)
+        assert not server._consume_live_budget()
+    with ThreadPoolExecutor(4) as pool:
+        assert sum(pool.map(server._consume_live_budget, [1]*12)) == 5
+    assert server._read_budget_count(server.BUDGET_FILE) == 5
+
+
+@pytest.mark.parametrize("route", ["/desk/speech", "/api/enrich_confirmation"])
+@pytest.mark.parametrize("target", ["", "Cancel 15 for B17", "Dispatch 150 for B170"])
+def test_no_audio_for_untrusted_translation(monkeypatch, route, target):
+    from types import SimpleNamespace as NS
+    from meisol import translate
+    prompt = "Dispatch 15 for B17"
+    session = server._get_or_create_session(None)
+    session.desk.speech = prompt
+    req = object.__new__(server.InspectorHandler)
+    req.path = route
+    payload = json.dumps(dict(text=prompt, prompt=prompt, lang="ta-IN")).encode()
+    req.rfile = io.BytesIO(payload)
+    req.headers = {"Content-Length": str(len(payload))}
+    req._require_session = lambda body: session
+    req._guard_live_api = lambda calls: (True, 200, "")
+    responses = []
+    req._send_json = lambda data, status=200: responses.append((data, status))
+    monkeypatch.setattr(server, "_prune_old_audio", lambda: None)
+    monkeypatch.setattr(server.SarvamConfig, "from_env", lambda **kw: NS(api_key="mock", timeout_seconds=1))
+    monkeypatch.setattr(translate, "SarvamAI", lambda **kw: NS(
+        text=NS(translate=lambda **kw: NS(translated_text=target))))
+    monkeypatch.setattr(server, "synthesize_confirmation", lambda *a, **kw: pytest.fail("unexpected synthesis"))
+    req.do_POST()
+    data, status = responses[0]
+    assert status in (200, 400, 422) and "error" in data and not data.get("ok")
+
+
+def test_forms_only_reuses_blinded_audio(tmp_path, monkeypatch):
+    import generate_experiment_b_ta as study
+    monkeypatch.setattr(study, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(study.sys, "argv", ["study", "--forms-only"])
+    monkeypatch.setattr(study, "SarvamAI", lambda **kwargs: pytest.fail("provider call"))
+    for i in range(len(study.TA_TRIALS)):
+        for style in ("neutral", "expressive"):
+            with wave.open(str(tmp_path / f"{i}-{style}.wav"), "wb") as wav:
+                wav.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+                wav.writeframes(bytes(160))
+    assert study.main() == 0
+    arms = list(tmp_path.glob("arm_*"))
+    assert len(arms) == 2
+    for arm in arms:
+        key = json.loads((arm / "key.json").read_text(encoding="utf8"))
+        assert len(key) == 8
+        folder = arm / "participant"
+        assert not (folder / "key.json").exists()
+        assert set(key) == {p.name for p in folder.glob("*.wav")}
+        assert "Lock what I heard" in (folder / "listen.html").read_text(encoding="utf8")
+    (tmp_path / "0-neutral.wav").unlink()
+    assert study.main() == 0
+    assert len(list(tmp_path.glob("arm_*"))) == 4

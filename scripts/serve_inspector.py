@@ -45,7 +45,7 @@ from meisol.pipeline import run_text_pipeline  # noqa: E402
 from meisol.prism import assess_ambiguity  # noqa: E402
 from meisol.saaras import transcribe_file  # noqa: E402
 from meisol.simulator import SessionBoundConfirmation, SimulatedOrderStore  # noqa: E402
-from meisol.translate import translate_confirmation  # noqa: E402
+from meisol.translate import checked_readback, translate_confirmation  # noqa: E402
 from meisol.tts import synthesize_confirmation  # noqa: E402
 
 INDEX_HTML = REPO_ROOT / "inspector" / "index.html"
@@ -61,6 +61,8 @@ RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "15"))
 CONFIRM_TTL_SECONDS = int(os.environ.get("CONFIRM_TTL_SECONDS", "120"))
 MAX_GLOBAL_LIVE_CALLS = int(os.environ.get("MAX_GLOBAL_LIVE_CALLS", "100"))
 MAX_CONCURRENT_LIVE_CALLS = int(os.environ.get("MAX_CONCURRENT_LIVE_CALLS", "3"))
+# Optional path to persist global live-call reservations atomically across restarts.
+BUDGET_FILE = Path(os.environ["MEISOL_BUDGET_FILE"]) if os.environ.get("MEISOL_BUDGET_FILE", "").strip() else None
 # When true, live API endpoints require a matching X-MeiSol-Live-Token header.
 # Fails closed if enabled without MEISOL_LIVE_TOKEN configured server-side.
 REQUIRE_LIVE_TOKEN = os.environ.get("MEISOL_REQUIRE_LIVE_TOKEN", "false").lower() in ("1", "true", "yes")
@@ -132,10 +134,41 @@ def _check_rate_limit(ip: str) -> bool:
         return True
 
 
+def _read_budget_count(path: Path) -> int:
+    if not path.exists():
+        return 0
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or type(raw.get("used")) is not int or raw["used"] < 0:
+        raise ValueError("Invalid budget state file")
+    return int(raw["used"])
+
+
+def _write_budget_count(path: Path, used: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps({"used": used, "limit": MAX_GLOBAL_LIVE_CALLS}), encoding="utf-8")
+    tmp.replace(path)
+
+
 def _consume_live_budget(calls: int = 1) -> bool:
+    """Reserve global live-call budget atomically; fails closed on corrupt/unwritable state."""
     global _GLOBAL_LIVE_CALLS
     with _LOCK:
-        if calls < 1 or _GLOBAL_LIVE_CALLS + calls > MAX_GLOBAL_LIVE_CALLS:
+        if calls < 1:
+            return False
+        if BUDGET_FILE is not None:
+            try:
+                current = _read_budget_count(BUDGET_FILE)
+                if current + calls > MAX_GLOBAL_LIVE_CALLS:
+                    _GLOBAL_LIVE_CALLS = current
+                    return False
+                new_val = current + calls
+                _write_budget_count(BUDGET_FILE, new_val)
+                _GLOBAL_LIVE_CALLS = new_val
+                return True
+            except Exception:
+                return False
+        if _GLOBAL_LIVE_CALLS + calls > MAX_GLOBAL_LIVE_CALLS:
             return False
         _GLOBAL_LIVE_CALLS += calls
         return True
@@ -365,6 +398,7 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     "demo_mode": DEMO_MODE,
                     "live_key_configured": _live_key_available(),
                     "live_token_required": REQUIRE_LIVE_TOKEN,
+                    "budget_persistent": BUDGET_FILE is not None,
                     "global_live_calls_used": _GLOBAL_LIVE_CALLS,
                     "global_live_calls_limit": MAX_GLOBAL_LIVE_CALLS,
                 }
@@ -514,9 +548,9 @@ class InspectorHandler(BaseHTTPRequestHandler):
                     cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
                     if lang != "en-IN":
                         tr = translate_confirmation(text,cfg,target_language_code=lang)
-                        if tr.missing_tokens or re.findall(r"[A-Z]*[0-9]+",text) != re.findall(r"[A-Z]*[0-9]+",tr.translated_text):
-                            raise DeskError("Translated order details could not be verified. Use English.")
-                        text = tr.translated_text
+                        text = checked_readback(text, tr, lang)
+                        if not text:
+                            raise DeskError("Translation unverified. Check the original receipt or select English.")
                     path = Path(folder)/"note.wav"
                     synthesize_confirmation(text,cfg,output_path=path,language_code=lang)
                     audio = base64.b64encode(path.read_bytes()).decode()
@@ -932,15 +966,21 @@ class InspectorHandler(BaseHTTPRequestHandler):
                 return
             prompt = str(body.get("prompt", "")).strip()
             target_lang = str(body.get("target_language_code", "ta-IN"))
-            if not prompt:
-                self._send_json({"ok": False, "error": "No prompt provided."}, 400)
+            if not prompt or len(prompt) > 500:
+                self._send_json({"ok": False, "error": "Provide a prompt of up to 500 characters."}, 400)
                 return
             with _LIVE_SEM:
                 try:
                     cfg = SarvamConfig.from_env(dotenv_path=REPO_ROOT / ".env")
                     tr = translate_confirmation(prompt, cfg, target_language_code=target_lang)
-                    spoken_text = tr.translated_text.strip() or prompt
-                    spoken_lang = target_lang if tr.translated_text.strip() else "en-IN"
+                    spoken_text = checked_readback(prompt, tr, target_lang)
+                    if not spoken_text:
+                        if tr.ok and not tr.missing_tokens:
+                            self._send_json({"ok": False, "error": "Unverified translation for comparison only. Action and polarity unchecked. No audio generated. " + tr.translated_text})
+                        else:
+                            self._send_json({"ok": False, "error": "Translation changed critical fields or was empty. No audio generated."}, 422)
+                        return
+                    spoken_lang = target_lang
                     out_wav = PRIVATE_AUDIO_DIR / f"inspector_confirm_{sess.session_id}.wav"
                     tts = synthesize_confirmation(
                         spoken_text, cfg, output_path=out_wav, language_code=spoken_lang
